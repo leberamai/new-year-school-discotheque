@@ -12,6 +12,9 @@ before(async () => {
   const channel = process.env.BROWSER_CHANNEL ?? (existsSync(chromium.executablePath()) ? undefined : 'chrome')
   browser = await chromium.launch({ channel })
   page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const start = new Date('2026-12-28T18:00:00Z')
+  await page.clock.install({ time: start })
+  await page.clock.pauseAt(new Date(start.getTime() + 1000))
   page.on('pageerror', error => errors.push(error.message))
   page.on('requestfailed', request => errors.push(request.url()))
   page.on('response', response => {
@@ -58,26 +61,32 @@ function difference(a, b) {
   return a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length
 }
 
-test('turn from the entrance, walk to the Stage, stop at its steps and return', async () => {
-  const start = new Date('2026-12-28T18:00:00Z')
-  await page.clock.install({ time: start })
-  await page.clock.pauseAt(new Date(start.getTime() + 1000))
+async function enterHall() {
   await page.goto(server.resolvedUrls.local[0])
-  // Advance the browser in small frames, independent of the test machine's GPU speed.
-  async function walk(key, milliseconds) {
-    await page.keyboard.down(key)
-    for (let ms = milliseconds; ms > 0; ms -= 50) await page.clock.fastForward(Math.min(ms, 50))
-    await page.keyboard.up(key)
-    return frame()
-  }
-  async function turnTo(x) {
-    await page.mouse.move(x, 360)
-    await page.clock.fastForward(50)
-  }
-
-  const entrance = await frame()
   await page.mouse.click(100, 360)
   await page.waitForFunction(() => !!document.pointerLockElement)
+}
+
+// Advance the browser in small frames, independent of the test machine's GPU speed.
+async function walk(key, milliseconds) {
+  await page.keyboard.down(key)
+  await advance(milliseconds)
+  await page.keyboard.up(key)
+  return frame()
+}
+
+async function advance(milliseconds) {
+  for (let ms = milliseconds; ms > 0; ms -= 50) await page.clock.fastForward(Math.min(ms, 50))
+}
+
+async function turnTo(x, y = 360) {
+  await page.mouse.move(x, y)
+  await page.clock.fastForward(50)
+}
+
+test('turn from the entrance, walk to the Stage, stop at its steps and return', async () => {
+  await enterHall()
+  const entrance = await frame()
   const crossing = await walk('w', 2015)
   assert.ok(difference(entrance, crossing) > 10, 'walked into the hall')
   await turnTo(635)
@@ -99,5 +108,70 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   await turnTo(635)
   const wall = await walk('d', 450)
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
+  assert.deepEqual(errors, [])
+})
+
+test('the chair row stops a sideways step before the wall but leaves the entrance clear', async () => {
+  await enterHall()
+  await turnTo(635, 520)
+  await walk('s', 1600)
+  // From x = 4.83 the chairs stop us at 5.02 m. The wall is another 70 cm away.
+  const chairs = await walk('d', 150)
+  assert.ok(difference(chairs, await walk('d', 250)) < 1, 'stopped at the chairs')
+  const along = await walk('w', 1600)
+  assert.ok(difference(chairs, along) > 5, 'walked along the row')
+  assert.ok(difference(along, await walk('d', 300)) > 3, 'reached the entrance door')
+  assert.deepEqual(errors, [])
+})
+
+test('the New Year Tree blocks a direct approach and allows a diagonal step along its edge', async () => {
+  await enterHall()
+  await turnTo(635, 460)
+  await walk('a', 2015)
+  const edge = await walk('s', 700)
+  assert.ok(difference(edge, await walk('s', 400)) < 1, 'stopped at the tree')
+  await page.keyboard.down('s')
+  const around = await walk('a', 600)
+  await page.keyboard.up('s')
+  assert.ok(difference(edge, around) > 4, 'slid around the branches')
+  assert.deepEqual(errors, [])
+})
+
+test('the rear door is reachable along the side aisle but the handrail blocks a sideways climb', async () => {
+  await enterHall()
+  await turnTo(635, 480)
+  const entrance = await frame()
+  const aisle = await walk('s', 6000)
+  assert.ok(difference(entrance, aisle) > 8, 'walked past the chairs')
+  const rail = await walk('a', 300)
+  assert.ok(difference(aisle, rail) > 2, 'approached the rail')
+  assert.ok(difference(rail, await walk('a', 400)) < 1, 'stopped beside the Rear Riser')
+  assert.ok(difference(rail, await walk('s', 400)) > 2, 'continued along the rail')
+  assert.deepEqual(errors, [])
+})
+
+test('walk around both sides of the New Year Tree and ease onto the Rear Riser', async () => {
+  await enterHall()
+  await turnTo(635, 490)
+  const entrance = await frame()
+  // Pass the tree on the window side, then turn into the central aisle.
+  await walk('a', 3250)
+  await walk('s', 4250)
+  await walk('d', 1250)
+  // Stop just after crossing the first edge at z = 8.5 m.
+  const firstStep = await walk('s', 550)
+  await advance(500)
+  const settled = await frame()
+  assert.ok(difference(firstStep, settled) > 0.5, 'the camera finishes rising after release')
+  await advance(300)
+  assert.ok(difference(settled, await frame()) < 0.1, 'the camera comes to rest')
+  await walk('s', 1200)
+  await advance(500)
+  assert.ok(difference(settled, await frame()) > 4, 'reached the top tier')
+  await walk('w', 1750)
+  await walk('d', 1250)
+  await walk('w', 4250)
+  const back = await walk('d', 750)
+  assert.ok(difference(entrance, back) < 2, 'returned on the door side')
   assert.deepEqual(errors, [])
 })

@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CircleGeometry, DoubleSide, Group, HemisphereLight, InstancedMesh, Matrix4, Color,
-  Mesh, MeshBasicMaterial, MeshPhongMaterial, PlaneGeometry, PointLight, type Scene,
+  Mesh, MeshBasicMaterial, MeshPhongMaterial, PlaneGeometry, PointLight, SphereGeometry, type Scene,
 } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { hallScale, model } from './layout'
@@ -150,10 +150,54 @@ export function buildHall(scene: Scene) {
   box(pianoX + 0.13, 1.19, pianoZ, 0.39, 1.18, 1.44, 0x542821)
   box(pianoX - 0.18, 1.36, pianoZ, 0.32, 0.13, 1.44, trim)
   box(pianoX - 0.26, 1.44, pianoZ, 0.15, 0.025, 1.32, 0xffffe4)
-  for (let i = 0; i < rearRiser.tiers; i++) {
-    const h = (i + 1) * rearRiser.rise
-    const z = rearRiser.startZ + (i + 0.5) * rearRiser.tierDepth
-    box(0, h / 2, z, rearRiser.halfWidth * 2, h, rearRiser.tierDepth, wood)
+
+  const { chairs } = model
+  const seatCount = chairs.rows.reduce((total, row) => total + row.count, 0)
+  const metal = 0x171721
+  const fabric = 0x373544
+  // Two nested ovals per chair give the padded backs a narrow dark rim.
+  const backs = new InstancedMesh(new SphereGeometry(1, 20, 16),
+    new MeshPhongMaterial({ shininess: 36 }), seatCount * 2)
+  let index = 0
+  for (const { x, firstZ, count } of chairs.rows) {
+    // Leave room for the window sill behind the backrest.
+    const backX = x + Math.sign(x) * (chairs.depth / 2 - 0.12)
+    for (let i = 0; i < count; i++) {
+      const z = firstZ + i * chairs.spacing
+      box(x, chairs.seatHeight - 0.035, z, chairs.depth, 0.07, chairs.width, fabric)
+      for (const side of [-1, 1]) {
+        const legZ = z + side * (chairs.width / 2 - 0.045)
+        box(x - Math.sign(x) * 0.19, 0.2, legZ, 0.026, 0.4, 0.026, metal)
+        box(backX, 0.33, legZ, 0.026, 0.66, 0.026, metal)
+      }
+      for (const inset of [0, 0.02]) {
+        backs.setMatrixAt(index, new Matrix4().makeScale(0.023 + inset, 0.215 - inset, chairs.width / 2 - inset)
+          .setPosition(backX, chairs.backHeight - 0.215, z))
+        backs.setColorAt(index++, new Color(inset ? fabric : metal))
+      }
+    }
+  }
+  room.add(backs)
+
+  const { tiers, rise, tierDepth, startZ, railHeight, railWidth } = rearRiser
+  for (let i = 0; i < tiers; i++) {
+    const h = (i + 1) * rise
+    const front = startZ + i * tierDepth
+    box(0, h / 2, front + tierDepth / 2, rearRiser.halfWidth * 2, h, tierDepth, wood)
+    box(0, h - 0.016, front, rearRiser.halfWidth * 2, 0.032, 0.04, 0xe09a58)
+  }
+  const slope = -Math.atan2(rise, tierDepth)
+  const railLength = tiers * Math.hypot(rise, tierDepth)
+  for (const x of [-rearRiser.halfWidth, rearRiser.halfWidth]) {
+    for (let i = 0; i <= tiers; i++) {
+      const z = startZ + i * tierDepth
+      const top = railHeight + (i + 0.5) * rise
+      box(x, top / 2, z, railWidth, top, railWidth, wood)
+    }
+    const transform = new Matrix4().makeRotationX(slope)
+      .multiply(new Matrix4().makeScale(railWidth, 0.07, railLength))
+      .setPosition(x, railHeight + (tiers + 1) * rise / 2, (startZ + halfLength) / 2)
+    blocks.push({ transform, color: new Color(0xe09a58) })
   }
 
   const solids = new InstancedMesh(new BoxGeometry(), new MeshPhongMaterial(), blocks.length)
