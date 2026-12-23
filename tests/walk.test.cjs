@@ -11,7 +11,11 @@ before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
   const channel = process.env.BROWSER_CHANNEL ?? (existsSync(chromium.executablePath()) ? undefined : 'chrome')
   browser = await chromium.launch({ channel })
-  page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+    // Keep mouse coordinates unchanged while software rendering fewer pixels on the runner.
+    deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.25 : 1,
+  })
   const start = new Date('2026-12-28T18:00:00Z')
   await page.clock.install({ time: start })
   await page.clock.pauseAt(new Date(start.getTime() + 1000))
@@ -36,6 +40,8 @@ after(async () => {
 
 // Sample the displayed frame, including WebGL canvases with a discarded back buffer.
 async function frame() {
+  // Advancing the game clock doesn't wait for WebGL to finish drawing.
+  await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').finish())
   const png = await page.screenshot()
   return page.evaluate(async data => {
     const image = new Image()
