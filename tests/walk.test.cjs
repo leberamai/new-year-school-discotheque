@@ -84,11 +84,12 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   const facingStage = await frame()
   assert.ok(difference(crossing, facingStage) > 12, 'mouse changes the view')
 
-  // The new stage stop is 3.59 m from this turn (about 1.5 s of walking).
-  const steps = await walk('w', 1600)
+  // From the turn to the steps in the 25 m hall, walk 4.59 m at 2.4 m/s.
+  const returnTime = Math.round(4.59 / 2.4 * 1000)
+  const steps = await walk('w', returnTime + 100)
   assert.ok(difference(steps, facingStage) > 6, 'walked forward')
   assert.ok(difference(steps, await walk('w', 400)) < 2, 'cannot walk onto the Stage')
-  const back = await walk('s', 1495)
+  const back = await walk('s', returnTime)
   assert.ok(difference(back, facingStage) < 4, 'back from the steps')
   const left = await walk('a', 600)
   assert.ok(difference(left, back) > 6, 'strafe left')

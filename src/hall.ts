@@ -86,9 +86,11 @@ export function buildHall(scene: Scene) {
   const frame = 0xe8e5e1
   const bays = [[-6.6, 2.1], [-3.75, 2.4], [-0.55, 3.2], [3.05, 3.2], [6.65, 3.2]]
   // Spread the extra wall length evenly across the four gaps between windows.
-  const extraGap = (length - 18) / (bays.length - 1)
+  const originalLength = 18
+  const gapCount = bays.length - 1
+  const extraGap = (length - originalLength) / gapCount
   for (const [i, [originalZ, span]] of bays.entries()) {
-    const z = originalZ + (i - 2) * extraGap
+    const z = originalZ + (i - gapCount / 2) * extraGap
     if (i > 0) light(-4.8, 2, z, 0x5a93ff, 5, 7)
     const map = sky.clone()
     map.offset.x = i * 0.37

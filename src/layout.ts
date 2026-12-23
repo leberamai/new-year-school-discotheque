@@ -1,9 +1,11 @@
 // Keep the original furnishings at the 12 × 4 m width/height scale.
 export const hallScale = 10 / 9
-const halfLength = 23 / 2 / hallScale
+const halfLength = 25 / 2 / hallScale
 
 // The tree is at the origin. Facing the stage, +X is right and -Z is forward.
 function layout(scale: number) {
+  const tierDepth = 1.2
+  const tiers = 3
   return {
     halfWidth: 5.4 * scale,
     halfLength: halfLength * scale,
@@ -13,10 +15,10 @@ function layout(scale: number) {
     stageSteps: 2,
     rearRiser: {
       halfWidth: 3.6 * scale,
-      startZ: (halfLength - 3.6) * scale,
-      tierDepth: 1.2 * scale,
+      startZ: (halfLength - tiers * tierDepth) * scale,
+      tierDepth: tierDepth * scale,
       rise: 0.15 * scale,
-      tiers: 3,
+      tiers,
     },
     treeRadius: 1.25 * scale,
     entranceZ: -2.7 * scale,
