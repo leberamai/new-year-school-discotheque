@@ -29,10 +29,9 @@ export function buildHall(scene: Scene) {
     room.add(lamp)
   }
   scene.add(new HemisphereLight(0xb2c4ff, 0xdfa6a6, 0.44))
-  for (const z of [-3.4, 0, 3.6, 6.9]) light(-4.8, 2, z, 0x5a93ff, 5, 7)
   light(0, 1.6, -1.75, 0xff9740, 5, 6)
   light(0, 1.5, 1.9, 0xffb248, 5, 6)
-  light(0, 2.3, -6.1, 0xffb379, 3, 7)
+  light(0, 2.3, stageFront - 0.7, 0xffb379, 3, 7)
   light(4, 2.3, -2, 0xffac78, 1.8, 6)
 
   const width = halfWidth * 2
@@ -80,12 +79,17 @@ export function buildHall(scene: Scene) {
     }
   }
   door(halfWidth, entranceZ, 1.5, 'side')
-  door(4.5, halfLength, 1.4, 'rear')
+  const rearDoorX = (halfWidth + rearRiser.halfWidth) / 2
+  for (const side of [-1, 1]) door(side * rearDoorX, halfLength, 1.4, 'rear')
 
   const sky = winterSky()
   const frame = 0xe8e5e1
   const bays = [[-6.6, 2.1], [-3.75, 2.4], [-0.55, 3.2], [3.05, 3.2], [6.65, 3.2]]
-  for (const [i, [z, span]] of bays.entries()) {
+  // Spread the extra wall length evenly across the four gaps between windows.
+  const extraGap = (length - 18) / (bays.length - 1)
+  for (const [i, [originalZ, span]] of bays.entries()) {
+    const z = originalZ + (i - 2) * extraGap
+    if (i > 0) light(-4.8, 2, z, 0x5a93ff, 5, 7)
     const map = sky.clone()
     map.offset.x = i * 0.37
     const window = new Mesh(new PlaneGeometry(span, 2.5), new MeshBasicMaterial({ map }))
@@ -126,20 +130,24 @@ export function buildHall(scene: Scene) {
     mesh.position.set(x, y, z)
     room.add(mesh)
   }
-  curtain(0, 2.1, -8.55, width, 3, 0xfde3ba)
-  curtain(0, 3.31, -5.5, width, 0.58, 0xe28264)
+  curtain(0, 2.1, -halfLength + 0.45, width, 3, 0xfde3ba)
+  curtain(0, 3.31, stageFront - 0.1, width, 0.58, 0xe28264)
+  const speakerZ = stageFront - 0.56
   for (const side of [-1, 1]) {
-    curtain(side * 4.55, 2.1, -6.5, 1.7, 3, 0xe28264)
-    box(side * 4.4, 0.95, -5.96, 0.82, 0.7, 0.75, trim)
-    box(side * 4.4, 1.63, -5.96, 0.82, 0.66, 0.75, 0x1b1d26)
-    box(side * 4.4, 2.26, -5.96, 0.58, 0.58, 0.58, 0x141822)
+    curtain(side * 4.6, 2.1, stageFront - 1.1, 1.6, 3, 0xe28264)
+    box(side * 4.4, 0.95, speakerZ, 0.82, 0.7, 0.75, trim)
+    box(side * 4.4, 1.63, speakerZ, 0.82, 0.66, 0.75, 0x1b1d26)
+    box(side * 4.4, 2.26, speakerZ, 0.58, 0.58, 0.58, 0x141822)
     const woofer = new Mesh(new CircleGeometry(0.21, 24), new MeshPhongMaterial({ color: 0x424251 }))
-    woofer.position.set(side * 4.4, 2.21, -5.66)
+    woofer.position.set(side * 4.4, 2.21, speakerZ + 0.3)
     room.add(woofer)
   }
-  box(3.38, 1.19, -6.99, 1.44, 1.18, 0.39, 0x542821)
-  box(3.38, 1.36, -6.68, 1.44, 0.13, 0.32, trim)
-  box(3.38, 1.44, -6.6, 1.32, 0.025, 0.15, 0xffffe4)
+  // The piano runs front to back with its keys facing the centre of the stage (-X).
+  const pianoX = 3.38
+  const pianoZ = stageFront - 1.46
+  box(pianoX + 0.13, 1.19, pianoZ, 0.39, 1.18, 1.44, 0x542821)
+  box(pianoX - 0.18, 1.36, pianoZ, 0.32, 0.13, 1.44, trim)
+  box(pianoX - 0.26, 1.44, pianoZ, 0.15, 0.025, 1.32, 0xffffe4)
   for (let i = 0; i < rearRiser.tiers; i++) {
     const h = (i + 1) * rearRiser.rise
     const z = rearRiser.startZ + (i + 0.5) * rearRiser.tierDepth
