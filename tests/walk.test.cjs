@@ -115,8 +115,8 @@ test('walking builds speed, coasts briefly on release and comes to rest', async 
   await advance(400)
   const stopped = await frame()
 
-  const stride = difference(moving, released)
-  assert.ok(difference(entrance, starting) < stride * 0.75, 'first 100 ms slower than full speed')
+  const fullSpeedDifference = difference(moving, released)
+  assert.ok(difference(entrance, starting) < fullSpeedDifference * 0.75, 'first 100 ms slower than full speed')
   assert.ok(difference(released, slowing) > difference(slowing, stopped), 'slows after release')
   await advance(300)
   assert.ok(difference(stopped, await frame()) < 0.1, 'no drift')
@@ -139,22 +139,23 @@ test('holding Shift quickens the pace and releasing it restores walking speed', 
 test('B toggles head bob without changing walking distance or mouse look', async () => {
   await enterHall()
   await turnTo(635)
-  // At 500 ms the player has covered the same ground as a 400 ms walk plus braking.
-  await hold('a', 500)
-  const bobbing = await frame()
-  await advance(500)
-  const destination = await frame()
-  await walk('d', 500)
+  async function sampleStep() {
+    await hold('a', 500)
+    const moving = await frame()
+    await advance(500)
+    const stopped = await frame()
+    await walk('d', 500)
+    return { moving, stopped }
+  }
 
+  const bobbing = await sampleStep()
   await page.keyboard.press('KeyB')
-  await hold('a', 500)
-  const steady = await frame()
-  await advance(500)
-  assert.ok(difference(destination, await frame()) < 0.1, 'same distance with bob disabled')
-  await walk('d', 500)
+  const steady = await sampleStep()
+  assert.ok(difference(bobbing.stopped, steady.stopped) < 0.1, 'same distance with bob disabled')
+  // At 500 ms the player has covered the same ground as a 400 ms walk plus braking.
   const reference = await walk('a', 400)
-  assert.ok(difference(bobbing, reference) > 0.3, 'camera bobs during a step')
-  assert.ok(difference(steady, reference) < 0.1, 'camera stays level with bob disabled')
+  assert.ok(difference(bobbing.moving, reference) > 0.3, 'camera bobs during a step')
+  assert.ok(difference(steady.moving, reference) < 0.1, 'camera stays level with bob disabled')
   await turnTo(100)
   assert.ok(difference(reference, await frame()) > 10, 'mouse still turns the camera')
 })
@@ -221,6 +222,18 @@ test('the rear door is reachable along the side aisle but the handrail blocks a 
   assert.ok(difference(rail, await walk('s', 400)) > 2, 'continued along the rail')
 })
 
+test('a short step away from a wall responds immediately after pushing against it', async () => {
+  await enterHall()
+  await turnTo(635, 480)
+  await page.keyboard.press('KeyB')
+  await page.keyboard.down('Shift')
+  await hold('d', 1000)
+  const wall = await frame()
+  const away = await walk('a', 200)
+  await page.keyboard.up('Shift')
+  assert.ok(difference(wall, away) > 3, 'the first tap moves the player away')
+})
+
 test('quick steps cannot cross a handrail even at ten frames per second', async () => {
   await enterHall()
   await turnTo(635, 480)
@@ -228,7 +241,8 @@ test('quick steps cannot cross a handrail even at ten frames per second', async 
   await page.keyboard.down('ShiftRight')
   await walk('s', 3800)
   await page.keyboard.down('a')
-  await advance(400)
+  // Reach x ≈ 4.33 m just before contact. The next long frame would cross x = 4.
+  await advance(290)
   const besideRail = await frame()
   await page.clock.fastForward(100)
   await page.keyboard.up('a')
@@ -237,9 +251,11 @@ test('quick steps cannot cross a handrail even at ten frames per second', async 
   assert.ok(difference(besideRail, await frame()) < 1, 'still in the side aisle')
 })
 
-for (const quick of [false, true]) {
-  const pace = quick ? 'quick steps without bob' : 'walking'
-  test(`both sides of the New Year Tree and the Rear Riser with ${pace}`, async () => {
+for (const { pace, quick, speed, brakingMs } of [
+  { pace: 'walking', quick: false, speed: 2.4, brakingMs: 200 },
+  { pace: 'quick steps without bob', quick: true, speed: 3.6, brakingMs: 300 },
+]) {
+  test(`${pace} around the New Year Tree and up and down the Rear Riser`, async () => {
     await enterHall()
     await turnTo(635, 490)
     const entrance = await frame()
@@ -247,10 +263,10 @@ for (const quick of [false, true]) {
       await page.keyboard.press('KeyB')
       await page.keyboard.down('Shift')
     }
-    const duration = metres => Math.round(metres * 1000 / (quick ? 3.6 : 2.4))
+    const duration = metres => Math.round(metres * 1000 / speed)
     async function crossEdge(key, metres) {
       await hold(key, duration(metres))
-      await advance(quick ? 300 : 200) // Horizontal braking is complete.
+      await advance(brakingMs)
       const start = await frame()
       await advance(150)
       const middle = await frame()

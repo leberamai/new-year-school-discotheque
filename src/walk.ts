@@ -10,7 +10,7 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
   camera.rotation.reorder('YXZ')
   const keys = new Set<string>()
   const velocity = new Vector3()
-  const change = new Vector3()
+  const velocityDelta = new Vector3()
   const step = new Vector3()
   const up = new Vector3(0, 1, 0)
 
@@ -60,18 +60,19 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
     let distance = 0
     if (walking) {
       // Only yaw affects walking. Looking up doesn't send the player into the ceiling.
-      change.set(right, 0, -forward).normalize().applyAxisAngle(up, camera.rotation.y)
       const quick = keys.has('ShiftLeft') || keys.has('ShiftRight')
-      change.multiplyScalar(quick ? quickSpeed : speed).sub(velocity).clampLength(0, acceleration * seconds)
+      velocityDelta.set(right, 0, -forward).normalize().applyAxisAngle(up, camera.rotation.y)
+      velocityDelta.multiplyScalar(quick ? quickSpeed : speed).sub(velocity)
+      velocityDelta.clampLength(0, acceleration * seconds)
       // Integrate the ramp, then coast if we reached the target partway through this frame.
-      const rampTime = change.length() / acceleration
-      step.copy(velocity).multiplyScalar(seconds).addScaledVector(change, seconds - rampTime / 2)
-      velocity.add(change)
+      const rampTime = velocityDelta.length() / acceleration
+      step.copy(velocity).multiplyScalar(seconds).addScaledVector(velocityDelta, seconds - rampTime / 2)
+      velocity.add(velocityDelta)
       const { x, z } = camera.position
       // A long frame must not carry us past the centre of a thin handrail.
       const parts = Math.max(1, Math.ceil(step.length() / playerRadius))
       step.divideScalar(parts)
-      for (let i = 0; i < parts; i++) move(camera.position, step)
+      for (let i = 0; i < parts; i++) move(camera.position, step, velocity)
       distance = Math.hypot(camera.position.x - x, camera.position.z - z)
       const nextHeight = eyeHeight + floorHeight(camera.position)
       if (nextHeight !== targetHeight) {
@@ -115,9 +116,10 @@ const obstacles = [
   })),
 ]
 
-function move(position: Vector3, step: Vector3) {
+function move(position: Vector3, step: Vector3, velocity: Vector3) {
   const previousZ = position.z
   position.add(step)
+  const { x: requestedX, z: requestedZ } = position
   // Stop only the component that crossed an edge. Keep moving along the other axis.
   for (const { x, halfWidth, start, end } of obstacles) {
     if (position.x <= x - halfWidth || position.x >= x + halfWidth) continue
@@ -131,11 +133,18 @@ function move(position: Vector3, step: Vector3) {
   position.x = MathUtils.clamp(position.x, -limit, limit)
   const stepsEdge = stageFront + stageSteps * tread
   position.z = MathUtils.clamp(position.z, stepsEdge + playerRadius, halfLength - playerRadius)
+  // Don't store momentum into a blocked surface. Keep the component along it.
+  if (position.x !== requestedX) velocity.x = 0
+  if (position.z !== requestedZ) velocity.z = 0
   const distance = Math.hypot(position.x, position.z)
   if (distance < treeRadius + playerRadius) {
-    const scale = (treeRadius + playerRadius) / distance
-    position.x *= scale
-    position.z *= scale
+    const nx = position.x / distance
+    const nz = position.z / distance
+    const inward = Math.min(0, velocity.x * nx + velocity.z * nz)
+    velocity.x -= inward * nx
+    velocity.z -= inward * nz
+    position.x = nx * (treeRadius + playerRadius)
+    position.z = nz * (treeRadius + playerRadius)
   }
 }
 
