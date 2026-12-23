@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshPhongMaterial, PlaneGeometry, PointLight, type Scene,
 } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
-import { ceiling, entranceZ, halfLength, halfWidth, stageFront, tread } from './layout'
+import { ceiling, entranceZ, halfLength, halfWidth, rearRiser, stageFront, stageSteps, tread } from './layout'
 import { boards, ceilingTiles, winterSky } from './surfaces'
 import { addNewYearTree } from './tree'
 
@@ -58,9 +58,9 @@ export function buildHall(scene: Scene) {
     box(0, 0.065, sign * (halfLength - 0.015), width, 0.13, 0.03, trim)
   }
 
-  function door(x: number, z: number, span: number, rear: boolean) {
+  function door(x: number, z: number, span: number, wall: 'side' | 'rear') {
     function panel(offset: number, y: number, depth: number, w: number, h: number, color: number) {
-      if (rear) box(x + offset, y, z - depth, w, h, 0.04, color)
+      if (wall === 'rear') box(x + offset, y, z - depth, w, h, 0.04, color)
       else box(x - depth, y, z + offset, 0.04, h, w, color)
     }
     panel(0, 1.08, 0.025, span + 0.14, 2.16, trim)
@@ -74,8 +74,8 @@ export function buildHall(scene: Scene) {
       panel(side * 0.09, 1, 0.12, 0.04, 0.24, 0xe4b063)
     }
   }
-  door(halfWidth, entranceZ, 1.5, false)
-  door(4.5, halfLength, 1.4, true)
+  door(halfWidth, entranceZ, 1.5, 'side')
+  door(4.5, halfLength, 1.4, 'rear')
 
   const sky = winterSky()
   const frame = 0xe8e5e1
@@ -103,9 +103,9 @@ export function buildHall(scene: Scene) {
   const depth = halfLength + stageFront
   box(0, 0.3, stageFront - depth / 2, width, 0.6, depth, wood)
   box(0, 0.578, stageFront, width, 0.044, 0.04, 0xe09a58)
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < stageSteps; i++) {
     const front = stageFront + (i + 1) * tread
-    const h = 0.4 - i * 0.2
+    const h = 0.6 * (stageSteps - i) / (stageSteps + 1)
     box(0, h / 2, front - tread / 2, 9.6, h, tread, wood)
     box(0, h - 0.022, front, 9.64, 0.044, 0.04, 0xe09a58)
   }
@@ -135,9 +135,10 @@ export function buildHall(scene: Scene) {
   box(3.38, 1.19, -6.99, 1.44, 1.18, 0.39, 0x542821)
   box(3.38, 1.36, -6.68, 1.44, 0.13, 0.32, trim)
   box(3.38, 1.44, -6.6, 1.32, 0.025, 0.15, 0xffffe4)
-  for (let i = 0; i < 3; i++) {
-    const h = (i + 1) * 0.15
-    box(0, h / 2, 6 + i * 1.2, 7.2, h, 1.2, wood)
+  for (let i = 0; i < rearRiser.tiers; i++) {
+    const h = (i + 1) * rearRiser.rise
+    const z = rearRiser.startZ + (i + 0.5) * rearRiser.tierDepth
+    box(0, h / 2, z, rearRiser.halfWidth * 2, h, rearRiser.tierDepth, wood)
   }
 
   const solids = new InstancedMesh(new BoxGeometry(), new MeshPhongMaterial(), blocks.length)

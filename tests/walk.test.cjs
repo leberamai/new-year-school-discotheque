@@ -1,4 +1,5 @@
 const { before, after, test } = require('node:test')
+const { existsSync } = require('node:fs')
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
 
@@ -8,7 +9,8 @@ const errors = []
 before(async () => {
   const { preview } = await import('vite')
   server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
-  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL })
+  const channel = process.env.BROWSER_CHANNEL ?? (existsSync(chromium.executablePath()) ? undefined : 'chrome')
+  browser = await chromium.launch({ channel })
   page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   page.on('pageerror', error => errors.push(error.message))
   page.on('requestfailed', request => errors.push(request.url()))
@@ -68,13 +70,17 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
     await page.keyboard.up(key)
     return frame()
   }
+  async function turnTo(x) {
+    await page.mouse.move(x, 360)
+    await page.clock.fastForward(50)
+  }
+
   const entrance = await frame()
   await page.mouse.click(100, 360)
   await page.waitForFunction(() => !!document.pointerLockElement)
   const crossing = await walk('w', 1800)
   assert.ok(difference(entrance, crossing) > 10, 'walked into the hall')
-  await page.mouse.move(635, 360)
-  await page.clock.fastForward(50)
+  await turnTo(635)
   const facingStage = await frame()
   assert.ok(difference(crossing, facingStage) > 12, 'mouse changes the view')
 
@@ -86,10 +92,9 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   const left = await walk('a', 600)
   assert.ok(difference(left, back) > 6, 'strafe left')
   assert.ok(difference(await walk('d', 600), back) < 2, 'strafe right')
-  await page.mouse.move(100, 360)
-  await page.clock.fastForward(50)
+  await turnTo(100)
   assert.ok(difference(await walk('s', 1800), entrance) < 4, 'back at the entrance')
-  await page.mouse.move(635, 360)
+  await turnTo(635)
   const wall = await walk('d', 450)
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
   assert.deepEqual(errors, [])
