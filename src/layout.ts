@@ -1,0 +1,10 @@
+// Metres. The tree is at the origin. Facing the stage, +X is right and -Z is forward.
+export const halfWidth = 5.4
+export const halfLength = 9
+export const ceiling = 3.6
+export const stageFront = -5.4
+export const tread = 0.36
+export const treeRadius = 1.25
+export const entranceZ = -2.7
+export const eyeHeight = 1.58
+export const playerRadius = 0.28

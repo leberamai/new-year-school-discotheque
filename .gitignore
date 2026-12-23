@@ -1,0 +1,25 @@
+# Local school photos, videos, and personal playlists
+/references/
+/private/
+/music/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.local
+
+# Dependencies and build artifacts
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# Local workspace files
+.omx/
+*.log
+Thumbs.db
+.DS_Store
