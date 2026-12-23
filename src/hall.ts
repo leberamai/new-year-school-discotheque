@@ -160,14 +160,14 @@ export function buildHall(scene: Scene) {
     new MeshPhongMaterial({ shininess: 36 }), seatCount * 2)
   let index = 0
   for (const { x, firstZ, count } of chairs.rows) {
-    // Leave room for the window sill behind the backrest.
-    const backX = x + Math.sign(x) * (chairs.depth / 2 - 0.12)
+    const backX = x + Math.sign(x) * (chairs.depth / 2 - 0.02)
+    const frontX = x - Math.sign(x) * (chairs.depth / 2 - 0.06)
     for (let i = 0; i < count; i++) {
       const z = firstZ + i * chairs.spacing
       box(x, chairs.seatHeight - 0.035, z, chairs.depth, 0.07, chairs.width, fabric)
       for (const side of [-1, 1]) {
         const legZ = z + side * (chairs.width / 2 - 0.045)
-        box(x - Math.sign(x) * 0.19, 0.2, legZ, 0.026, 0.4, 0.026, metal)
+        box(frontX, 0.2, legZ, 0.026, 0.4, 0.026, metal)
         box(backX, 0.33, legZ, 0.026, 0.66, 0.026, metal)
       }
       for (const inset of [0, 0.02]) {

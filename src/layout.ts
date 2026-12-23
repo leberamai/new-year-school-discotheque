@@ -27,14 +27,14 @@ function layout(scale: number) {
     treeRadius: 1.25 * scale,
     entranceZ: -2.7 * scale,
     chairs: {
-      depth: 0.5 * scale,
+      depth: 0.4 * scale,
       width: 0.46 * scale,
       seatHeight: 0.45 * scale,
       backHeight: 0.93 * scale,
       spacing: 0.55 * scale,
       rows: [
-        { x: -5.02 * scale, firstZ: -4 * scale, count: 17 },
-        { x: 5.02 * scale, firstZ: -1.25 * scale, count: 12 },
+        { x: -4.97 * scale, firstZ: -4 * scale, count: 17 },
+        { x: 4.97 * scale, firstZ: -1.25 * scale, count: 12 },
       ],
     },
   }
