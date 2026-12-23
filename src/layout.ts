@@ -6,6 +6,7 @@ const halfLength = 25 / 2 / hallScale
 function layout(scale: number) {
   const tierDepth = 1.2
   const tiers = 3
+  const riserHalfWidth = 3.6 * scale
   return {
     halfWidth: 5.4 * scale,
     halfLength: halfLength * scale,
@@ -14,7 +15,8 @@ function layout(scale: number) {
     tread: 0.36 * scale,
     stageSteps: 2,
     rearRiser: {
-      halfWidth: 3.6 * scale,
+      halfWidth: riserHalfWidth,
+      railXs: [-riserHalfWidth, riserHalfWidth],
       startZ: (halfLength - tiers * tierDepth) * scale,
       tierDepth: tierDepth * scale,
       rise: 0.15 * scale,

@@ -188,7 +188,7 @@ export function buildHall(scene: Scene) {
   }
   const slope = -Math.atan2(rise, tierDepth)
   const railLength = tiers * Math.hypot(rise, tierDepth)
-  for (const x of [-rearRiser.halfWidth, rearRiser.halfWidth]) {
+  for (const x of rearRiser.railXs) {
     for (let i = 0; i <= tiers; i++) {
       const z = startZ + i * tierDepth
       const top = railHeight + (i + 0.5) * rise

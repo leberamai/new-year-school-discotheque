@@ -66,7 +66,7 @@ const obstacles = [
     start: firstZ - chairs.width / 2 - playerRadius,
     end: firstZ + (count - 1) * chairs.spacing + chairs.width / 2 + playerRadius,
   })),
-  ...[-rearRiser.halfWidth, rearRiser.halfWidth].map(x => ({
+  ...rearRiser.railXs.map(x => ({
     x, halfWidth: rearRiser.railWidth / 2 + playerRadius,
     start: rearRiser.startZ - rearRiser.railWidth / 2 - playerRadius,
     end: hall.halfLength,

@@ -1,4 +1,4 @@
-const { before, after, test } = require('node:test')
+const { before, after, afterEach, test } = require('node:test')
 const { existsSync } = require('node:fs')
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
@@ -25,6 +25,10 @@ before(async () => {
   })
 })
 
+afterEach(() => {
+  assert.deepEqual(errors.splice(0), [], 'browser errors during this walk')
+})
+
 after(async () => {
   await browser?.close()
   await server?.close()
@@ -49,11 +53,9 @@ test('the Assembly Hall renders in WebGL 2 at the project URL and after reload',
   assert.equal(response.status(), 200)
   for (let visit = 0; visit < 2; visit++) {
     if (visit) await page.reload()
-    assert.deepEqual(errors, [])
     assert.ok(await page.evaluate(() => !!document.querySelector('canvas')?.getContext('webgl2')))
     const pixels = await frame()
     assert.ok(new Set(pixels).size > 40, 'expected a detailed, non-blank view')
-    assert.deepEqual(errors, [])
   }
 })
 
@@ -108,7 +110,6 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   await turnTo(635)
   const wall = await walk('d', 450)
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
-  assert.deepEqual(errors, [])
 })
 
 test('the chair row stops a sideways step before the wall but leaves the entrance clear', async () => {
@@ -121,7 +122,6 @@ test('the chair row stops a sideways step before the wall but leaves the entranc
   const along = await walk('w', 1600)
   assert.ok(difference(chairs, along) > 5, 'walked along the row')
   assert.ok(difference(along, await walk('d', 300)) > 3, 'reached the entrance door')
-  assert.deepEqual(errors, [])
 })
 
 test('the New Year Tree blocks a direct approach and allows a diagonal step along its edge', async () => {
@@ -134,7 +134,6 @@ test('the New Year Tree blocks a direct approach and allows a diagonal step alon
   const around = await walk('a', 600)
   await page.keyboard.up('s')
   assert.ok(difference(edge, around) > 4, 'slid around the branches')
-  assert.deepEqual(errors, [])
 })
 
 test('the rear door is reachable along the side aisle but the handrail blocks a sideways climb', async () => {
@@ -147,7 +146,6 @@ test('the rear door is reachable along the side aisle but the handrail blocks a 
   assert.ok(difference(aisle, rail) > 2, 'approached the rail')
   assert.ok(difference(rail, await walk('a', 400)) < 1, 'stopped beside the Rear Riser')
   assert.ok(difference(rail, await walk('s', 400)) > 2, 'continued along the rail')
-  assert.deepEqual(errors, [])
 })
 
 test('walk around both sides of the New Year Tree and ease onto the Rear Riser', async () => {
@@ -173,5 +171,4 @@ test('walk around both sides of the New Year Tree and ease onto the Rear Riser',
   await walk('w', 4250)
   const back = await walk('d', 750)
   assert.ok(difference(entrance, back) < 2, 'returned on the door side')
-  assert.deepEqual(errors, [])
 })
