@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { buildHall } from './hall'
 import { enableWalk } from './walk'
-import { entranceZ, eyeHeight, halfWidth } from './layout'
+import { eyeHeight, hall, hallScale } from './layout'
 
 const canvas = document.querySelector('canvas')!
 const context = canvas.getContext('webgl2', { antialias: true })
@@ -14,8 +14,8 @@ const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
 buildHall(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
-camera.position.set(halfWidth - 0.5, eyeHeight, entranceZ)
-camera.lookAt(0, 2.12, entranceZ + 1.9)
+camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
+camera.lookAt(0, 1.45, -2.55 * hallScale)
 
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))

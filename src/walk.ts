@@ -1,7 +1,5 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
-import {
-  eyeHeight, halfLength, halfWidth, playerRadius, rearRiser, stageFront, stageSteps, tread, treeRadius,
-} from './layout'
+import { eyeHeight, hall, playerRadius } from './layout'
 
 const speed = 2.4
 const sensitivity = 0.003
@@ -54,6 +52,7 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
 }
 
 function stayInHall(position: Vector3) {
+  const { halfLength, halfWidth, rearRiser, stageFront, stageSteps, tread, treeRadius } = hall
   const limit = halfWidth - playerRadius
   position.x = MathUtils.clamp(position.x, -limit, limit)
   const stepsEdge = stageFront + stageSteps * tread
