@@ -2,18 +2,30 @@ import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { eyeHeight, hall, playerRadius } from './layout'
 
 const speed = 2.4
+const quickSpeed = 3.6
+const acceleration = 12 // m/s²
 const sensitivity = 0.003
 
 export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, render: () => void) {
   camera.rotation.reorder('YXZ')
   const keys = new Set<string>()
+  const velocity = new Vector3()
+  const change = new Vector3()
   const step = new Vector3()
   const up = new Vector3(0, 1, 0)
 
-  window.addEventListener('keydown', event => keys.add(event.code))
+  let bobEnabled = true
+  window.addEventListener('keydown', event => {
+    if (event.code === 'KeyB' && !event.repeat) bobEnabled = !bobEnabled
+    keys.add(event.code)
+  })
   window.addEventListener('keyup', event => keys.delete(event.code))
-  window.addEventListener('blur', () => keys.clear())
-  document.addEventListener('pointerlockchange', () => keys.clear())
+  function stopWalking() {
+    keys.clear()
+    velocity.set(0, 0, 0)
+  }
+  window.addEventListener('blur', stopWalking)
+  document.addEventListener('pointerlockchange', stopWalking)
   canvas.addEventListener('click', async () => {
     if (document.pointerLockElement) return
     try {
@@ -33,24 +45,54 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
   })
 
   let lastTime = performance.now()
+  let fromHeight = eyeHeight
   let targetHeight = eyeHeight
+  let height = eyeHeight
+  let climbStarted = 0
+  let phase = 0
+  let bob = 0
   function update(time: number) {
-    const seconds = Math.min((time - lastTime) / 1000, 0.1)
+    const seconds = MathUtils.clamp((time - lastTime) / 1000, 0, 0.1)
     lastTime = time
     const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
     const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
-    if (right || forward) {
+    const walking = right || forward || velocity.lengthSq() > 0
+    let distance = 0
+    if (walking) {
       // Only yaw affects walking. Looking up doesn't send the player into the ceiling.
-      step.set(right, 0, -forward).normalize().applyAxisAngle(up, camera.rotation.y)
-      move(camera.position, step.multiplyScalar(speed * seconds))
-      targetHeight = eyeHeight + floorHeight(camera.position)
+      change.set(right, 0, -forward).normalize().applyAxisAngle(up, camera.rotation.y)
+      const quick = keys.has('ShiftLeft') || keys.has('ShiftRight')
+      change.multiplyScalar(quick ? quickSpeed : speed).sub(velocity).clampLength(0, acceleration * seconds)
+      // Integrate the ramp, then coast if we reached the target partway through this frame.
+      const rampTime = change.length() / acceleration
+      step.copy(velocity).multiplyScalar(seconds).addScaledVector(change, seconds - rampTime / 2)
+      velocity.add(change)
+      const { x, z } = camera.position
+      // A long frame must not carry us past the centre of a thin handrail.
+      const parts = Math.max(1, Math.ceil(step.length() / playerRadius))
+      step.divideScalar(parts)
+      for (let i = 0; i < parts; i++) move(camera.position, step)
+      distance = Math.hypot(camera.position.x - x, camera.position.z - z)
+      const nextHeight = eyeHeight + floorHeight(camera.position)
+      if (nextHeight !== targetHeight) {
+        fromHeight = height
+        targetHeight = nextHeight
+        climbStarted = time
+      }
     }
-    const climbing = camera.position.y !== targetHeight
-    if (climbing) {
-      const height = MathUtils.damp(camera.position.y, targetHeight, 14, seconds)
-      camera.position.y = Math.abs(height - targetHeight) < 0.001 ? targetHeight : height
+    if (walking || turned || height !== targetHeight || bob !== 0) {
+      // Finish each rise before the next tier, even at a quick pace.
+      const progress = MathUtils.smoothstep(time - climbStarted, 0, 300)
+      height = MathUtils.lerp(fromHeight, targetHeight, progress)
+
+      // Use actual ground travel so pushing against a wall doesn't bob the camera.
+      phase += distance * 2 * Math.PI / 1.3
+      const offset = bobEnabled && distance > 0 ? 0.016 * Math.sin(phase) : 0
+      bob = MathUtils.damp(bob, offset, 22, seconds)
+      if (!offset && Math.abs(bob) < 0.0001) bob = 0
+      camera.position.y = height + bob
+      render()
     }
-    if (right || forward || turned || climbing) render()
     turned = false
     requestAnimationFrame(update)
   }
