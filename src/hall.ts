@@ -24,11 +24,11 @@ export function buildHall(scene: Scene) {
     scene.add(lamp)
   }
   scene.add(new HemisphereLight(0xb2c4ff, 0xdfa6a6, 0.44))
-  for (const z of [-3.4, 0, 3.6, 6.9]) light(-4.8, 2, z, 0x5a93ff, 5, 7)
-  light(0, 1.6, -1.75, 0xff9740, 5, 6)
-  light(0, 1.5, 1.9, 0xffb248, 5, 6)
-  light(0, 2.3, -6.1, 0xffb379, 3, 7)
-  light(4, 2.3, -2, 0xffac78, 1.8, 6)
+  light(0, 1.6, -2.3, 0xff9740, 6, 6)
+  light(0, 1.5, 2.3, 0xffb248, 6, 6)
+  light(0, 4.4, -1.25, 0xffad52, 4, 5)
+  light(0, 3.1, stageFront - 0.7, 0xffb379, 5, 8)
+  light(halfWidth - 1.4, 2.3, entranceZ + 0.7, 0xffac78, 1.8, 6)
 
   const width = halfWidth * 2
   const length = halfLength * 2
@@ -75,28 +75,36 @@ export function buildHall(scene: Scene) {
     }
   }
   door(halfWidth, entranceZ, 1.5, 'side')
-  door(4.5, halfLength, 1.4, 'rear')
+  door((halfWidth + rearRiser.halfWidth) / 2, halfLength, 1.4, 'rear')
 
   const sky = winterSky()
   const frame = 0xe8e5e1
-  const bays = [[-6.6, 2.1], [-3.75, 2.4], [-0.55, 3.2], [3.05, 3.2], [6.65, 3.2]]
-  for (const [i, [z, span]] of bays.entries()) {
+  const bayCount = 6
+  const bayDepth = length / bayCount
+  const span = bayDepth - 0.6
+  const sill = 0.82
+  const head = ceiling - 0.65
+  const midY = (sill + head) / 2
+  for (let i = 0; i < bayCount; i++) {
+    const z = -halfLength + (i + 0.5) * bayDepth
+    light(-halfWidth + 0.6, midY, z, 0x5a93ff, 7, 8)
     const map = sky.clone()
-    map.offset.x = i * 0.37
-    const window = new Mesh(new PlaneGeometry(span, 2.5), new MeshBasicMaterial({ map }))
+    map.repeat.x = (span / (head - sill)) * (sky.image.height / sky.image.width)
+    map.offset.x = i * 0.53
+    const window = new Mesh(new PlaneGeometry(span, head - sill), new MeshBasicMaterial({ map }))
     window.rotation.y = Math.PI / 2
-    window.position.set(-halfWidth + 0.01, 2.07, z)
+    window.position.set(-halfWidth + 0.01, midY, z)
     scene.add(window)
-    box(-halfWidth + 0.09, 0.81, z, 0.22, 0.08, span + 0.14, frame)
-    box(-halfWidth + 0.05, 2.7, z, 0.08, 0.055, span, frame)
+    box(-halfWidth + 0.09, sill - 0.01, z, 0.22, 0.08, span + 0.14, frame)
+    box(-halfWidth + 0.05, midY, z, 0.08, 0.065, span, frame)
     for (let j = 0; j <= 4; j++) {
-      box(-halfWidth + 0.05, 2.07, z + (j / 4 - 0.5) * span, 0.08, 2.5, 0.065, frame)
+      box(-halfWidth + 0.05, midY, z + (j / 4 - 0.5) * span, 0.08, head - sill, 0.065, frame)
     }
     const slats = Math.round(span / 0.12)
     for (let j = 0; j < slats; j++) {
       const t = (j + 0.5) / slats
-      const h = 0.58 + 0.21 * Math.cos(t * Math.PI * 4)
-      box(-halfWidth + 0.14, 3.35 - h / 2, z + (t - 0.5) * span, 0.035, h, span / slats - 0.006, 0xde887b)
+      const h = 0.85 + 0.3 * Math.cos(t * Math.PI * 4)
+      box(-halfWidth + 0.14, head + 0.03 - h / 2, z + (t - 0.5) * span, 0.035, h, span / slats - 0.006, 0xde887b)
     }
   }
 
@@ -106,8 +114,8 @@ export function buildHall(scene: Scene) {
   for (let i = 0; i < stageSteps; i++) {
     const front = stageFront + (i + 1) * tread
     const h = 0.6 * (stageSteps - i) / (stageSteps + 1)
-    box(0, h / 2, front - tread / 2, 9.6, h, tread, wood)
-    box(0, h - 0.022, front, 9.64, 0.044, 0.04, 0xe09a58)
+    box(0, h / 2, front - tread / 2, width - 1.2, h, tread, wood)
+    box(0, h - 0.022, front, width - 1.16, 0.044, 0.04, 0xe09a58)
   }
 
   function curtain(x: number, y: number, z: number, w: number, h: number, color: number) {
@@ -121,20 +129,25 @@ export function buildHall(scene: Scene) {
     mesh.position.set(x, y, z)
     scene.add(mesh)
   }
-  curtain(0, 2.1, -8.55, width, 3, 0xfde3ba)
-  curtain(0, 3.31, -5.5, width, 0.58, 0xe28264)
+  const curtainHeight = ceiling - 0.6
+  const curtainY = ceiling - curtainHeight / 2
+  curtain(0, curtainY, -halfLength + 0.45, width, curtainHeight, 0xfde3ba)
+  curtain(0, ceiling - 0.45, stageFront - 0.1, width, 0.9, 0xe28264)
   for (const side of [-1, 1]) {
-    curtain(side * 4.55, 2.1, -6.5, 1.7, 3, 0xe28264)
-    box(side * 4.4, 0.95, -5.96, 0.82, 0.7, 0.75, trim)
-    box(side * 4.4, 1.63, -5.96, 0.82, 0.66, 0.75, 0x1b1d26)
-    box(side * 4.4, 2.26, -5.96, 0.58, 0.58, 0.58, 0x141822)
+    curtain(side * (halfWidth - 0.85), curtainY, stageFront - 1.1, 1.7, curtainHeight, 0xe28264)
+    const speakerX = side * (halfWidth - 1)
+    const speakerZ = stageFront - 0.56
+    box(speakerX, 0.95, speakerZ, 0.82, 0.7, 0.75, trim)
+    box(speakerX, 1.63, speakerZ, 0.82, 0.66, 0.75, 0x1b1d26)
+    box(speakerX, 2.26, speakerZ, 0.58, 0.58, 0.58, 0x141822)
     const woofer = new Mesh(new CircleGeometry(0.21, 24), new MeshPhongMaterial({ color: 0x424251 }))
-    woofer.position.set(side * 4.4, 2.21, -5.66)
+    woofer.position.set(speakerX, 2.21, speakerZ + 0.3)
     scene.add(woofer)
   }
-  box(3.38, 1.19, -6.99, 1.44, 1.18, 0.39, 0x542821)
-  box(3.38, 1.36, -6.68, 1.44, 0.13, 0.32, trim)
-  box(3.38, 1.44, -6.6, 1.32, 0.025, 0.15, 0xffffe4)
+  const pianoX = halfWidth - 2.02
+  box(pianoX, 1.19, stageFront - 1.59, 1.44, 1.18, 0.39, 0x542821)
+  box(pianoX, 1.36, stageFront - 1.28, 1.44, 0.13, 0.32, trim)
+  box(pianoX, 1.44, stageFront - 1.2, 1.32, 0.025, 0.15, 0xffffe4)
   for (let i = 0; i < rearRiser.tiers; i++) {
     const h = (i + 1) * rearRiser.rise
     const z = rearRiser.startZ + (i + 0.5) * rearRiser.tierDepth

@@ -70,31 +70,32 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
     await page.keyboard.up(key)
     return frame()
   }
-  async function turnTo(x) {
-    await page.mouse.move(x, 360)
+  async function turnTo(x, y) {
+    await page.mouse.move(x, y)
     await page.clock.fastForward(50)
   }
 
   const entrance = await frame()
   await page.mouse.click(100, 360)
   await page.waitForFunction(() => !!document.pointerLockElement)
-  const crossing = await walk('w', 1800)
+  // Walk from the door to the centre line, then look down towards the stage steps.
+  const crossing = await walk('w', 1845)
   assert.ok(difference(entrance, crossing) > 10, 'walked into the hall')
-  await turnTo(635)
+  await turnTo(771, 440)
   const facingStage = await frame()
   assert.ok(difference(crossing, facingStage) > 12, 'mouse changes the view')
 
-  const steps = await walk('w', 800)
+  const steps = await walk('w', 1400)
   assert.ok(difference(steps, facingStage) > 6, 'walked forward')
   assert.ok(difference(steps, await walk('w', 400)) < 2, 'cannot walk onto the Stage')
-  const back = await walk('s', 770)
+  const back = await walk('s', 1270)
   assert.ok(difference(back, facingStage) < 4, 'back from the steps')
   const left = await walk('a', 600)
   assert.ok(difference(left, back) > 6, 'strafe left')
   assert.ok(difference(await walk('d', 600), back) < 2, 'strafe right')
-  await turnTo(100)
-  assert.ok(difference(await walk('s', 1800), entrance) < 4, 'back at the entrance')
-  await turnTo(635)
+  await turnTo(100, 360)
+  assert.ok(difference(await walk('s', 1845), entrance) < 4, 'back at the entrance')
+  await turnTo(771, 440)
   const wall = await walk('d', 450)
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
   assert.deepEqual(errors, [])
