@@ -114,16 +114,16 @@ test('a mixed Playlist plays local Tracks in order only after entry, without net
   }
   page.on('request', record)
   t.after(() => page.off('request', record))
-  const track = name => ({ name, mimeType: 'audio/wav', buffer: readFileSync('tests/fixtures/' + name) })
-  await chooseTracks([invalid, track('tap.wav'), track('rustle.wav')])
-  await page.getByText('Готов').nth(1).waitFor()
+  const track = (name, mimeType) => ({ name, mimeType, buffer: readFileSync('tests/fixtures/' + name) })
+  await chooseTracks([invalid, track('tap.wav', 'audio/wav'), track('rustle.wav', 'video/webm')])
+  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), [
     'broken.wavНе поддерживается', 'tap.wavГотов', 'rustle.wavГотов',
   ])
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('audio')].every(a => a.paused)))
   await page.getByRole('button', { name: 'Войти в зал' }).click()
   await page.locator('main').waitFor({ state: 'hidden', timeout: 5000 })
-  for (const duration of [1.4, 1.6]) {
+  for (const duration of [1.4, 1.6, 1.4]) {
     await page.waitForFunction(seconds => {
       const audio = document.querySelector('audio')
       return audio.duration === seconds && !audio.paused && !audio.muted && audio.volume > 0 && audio.currentTime > 0

@@ -1,17 +1,28 @@
 // Check the actual file in the browser. Its extension and MIME type can both be wrong.
 function canPlay(file: File): Promise<boolean> {
-  if (file.type.startsWith('video/')) return Promise.resolve(false)
   return new Promise(resolve => {
-    const probe = new Audio()
+    const probe = document.createElement('video')
+    probe.preload = 'auto'
     const url = URL.createObjectURL(file)
     function finish(ready: boolean) {
+      probe.oncanplay = probe.onerror = null
+      probe.removeAttribute('src')
+      probe.load()
       URL.revokeObjectURL(url)
       resolve(ready)
     }
-    probe.oncanplay = () => finish(true)
+    probe.oncanplay = () => finish(probe.videoWidth === 0)
     probe.onerror = () => finish(false)
     probe.src = url
   })
+}
+
+type Track = { file: File, status: HTMLElement, ready: boolean }
+
+function setStatus(track: Track, status: 'Готов' | 'Не поддерживается' | 'Ошибка воспроизведения') {
+  track.ready = status === 'Готов'
+  track.status.className = track.ready ? 'ready' : 'error'
+  track.status.textContent = status
 }
 
 export function showMenu(onEnter: () => void) {
@@ -22,7 +33,7 @@ export function showMenu(onEnter: () => void) {
   const list = menu.querySelector('ol')!
   const message = menu.querySelector<HTMLElement>('[role=alert]')!
   const audio = document.querySelector('audio')!
-  const tracks: { file: File, status: HTMLElement, ready: boolean }[] = []
+  const tracks: Track[] = []
   let starting = false
 
   menu.hidden = false
@@ -42,38 +53,41 @@ export function showMenu(onEnter: () => void) {
     })
     tracks.push(...added)
     for (const track of added) {
-      track.ready = await canPlay(track.file)
-      track.status.className = track.ready ? 'ready' : 'error'
-      track.status.textContent = track.ready ? 'Готов' : 'Не поддерживается'
+      setStatus(track, await canPlay(track.file) ? 'Готов' : 'Не поддерживается')
       if (track.ready && !starting) enter.disabled = false
     }
   }
 
-  async function play(index: number) {
-    const track = tracks[index]
-    if (audio.src) URL.revokeObjectURL(audio.src)
-    audio.src = URL.createObjectURL(track.file)
-    await audio.play()
-    audio.onended = () => {
-      const next = tracks.findIndex((item, i) => i > index && item.ready)
-      void play(next < 0 ? tracks.findIndex(item => item.ready) : next)
+  async function playNext(after = -1): Promise<boolean> {
+    audio.onerror = null
+    for (let step = 1; step <= tracks.length; step++) {
+      const index = (after + step) % tracks.length
+      const track = tracks[index]
+      if (!track.ready) continue
+      if (audio.src) URL.revokeObjectURL(audio.src)
+      audio.src = URL.createObjectURL(track.file)
+      try {
+        await audio.play()
+      } catch {
+        if (!audio.error) return false
+        setStatus(track, 'Ошибка воспроизведения')
+        continue
+      }
+      audio.onended = () => playNext(index)
+      audio.onerror = () => {
+        setStatus(track, 'Ошибка воспроизведения')
+        void playNext(index)
+      }
+      return true
     }
+    return false
   }
 
   enter.onclick = async () => {
     starting = true
     enter.disabled = choose.disabled = true
     message.textContent = ''
-    const first = tracks.findIndex(track => track.ready)
-    try {
-      await play(first)
-    } catch {
-      if (audio.error) {
-        const track = tracks[first]
-        track.ready = false
-        track.status.className = 'error'
-        track.status.textContent = 'Ошибка воспроизведения'
-      }
+    if (!await playNext()) {
       message.textContent = 'Не удалось включить музыку. Попробуйте ещё раз.'
       starting = false
       choose.disabled = false
