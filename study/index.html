@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Проба персонажей · Новогодняя школьная дискотека</title>
+    <link rel="icon" href="data:,">
+    <style>
+      body { margin: 0; background: #101427; color: white; font: 15px system-ui; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      nav:not([hidden]) {
+        position: fixed; bottom: 3%; left: 50%; transform: translateX(-50%);
+        display: flex; padding: 5px; gap: 3px; background: #101427ee;
+        border: 1px solid #ffffff38; border-radius: 14px; white-space: nowrap;
+      }
+      button {
+        font: inherit; cursor: pointer; padding: 9px 14px; color: inherit;
+        background: transparent; border: none; border-radius: 9px;
+      }
+      button:hover { background: #ffffff25; }
+      button[aria-pressed=true] { background: #ffd69d; color: #241930; }
+      #pause { width: 6em; color: #ffd69d; }
+      p { position: fixed; inset: 40% 0 auto; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <canvas aria-label="Танец и посадка у окон актового зала"></canvas>
+    <p role="status">Загружаем модели…</p>
+    <nav hidden aria-label="Ракурсы и воспроизведение">
+      <button>Общий вид</button>
+      <button>Танец</button>
+      <button>Посадка</button>
+      <button>Вблизи</button>
+      <button id="pause">Пауза</button>
+    </nav>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
