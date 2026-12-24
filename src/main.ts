@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { buildHall } from './hall'
+import { showMenu } from './menu'
 import { enableWalk } from './walk'
 import { eyeHeight, hall, hallScale } from './layout'
 
@@ -12,7 +13,7 @@ if (!context) {
 
 const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
-buildHall(scene)
+const garland = buildHall(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
 camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
 camera.lookAt(0, 1.45, -2.55 * hallScale)
@@ -27,4 +28,23 @@ function resize() {
 
 window.addEventListener('resize', resize)
 resize()
-enableWalk(canvas, camera, () => renderer.render(scene, camera))
+function render() {
+  renderer.render(scene, camera)
+}
+
+let lastFrame = 0
+function preview(time: number) {
+  if (time - lastFrame >= 50) {
+    lastFrame = time
+    garland.material.opacity = 0.72 + 0.28 * Math.cos(time / 420)
+    render()
+  }
+  previewFrame = requestAnimationFrame(preview)
+}
+let previewFrame = requestAnimationFrame(preview)
+showMenu(() => {
+  cancelAnimationFrame(previewFrame)
+  garland.material.opacity = 1
+  render()
+  enableWalk(canvas, camera, render)
+})

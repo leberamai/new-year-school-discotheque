@@ -206,5 +206,5 @@ export function buildHall(scene: Scene) {
     solids.setColorAt(i, color)
   })
   room.add(solids)
-  addNewYearTree(room)
+  return addNewYearTree(room)
 }

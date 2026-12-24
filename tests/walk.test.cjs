@@ -1,5 +1,5 @@
 const { before, after, afterEach, test } = require('node:test')
-const { existsSync } = require('node:fs')
+const { existsSync, readFileSync } = require('node:fs')
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
 
@@ -69,9 +69,76 @@ function difference(a, b) {
   return a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length
 }
 
+test('the entrance menu keeps the hall alive but locks walking until a Track is ready', async () => {
+  await page.goto(server.resolvedUrls.local[0])
+  const enter = page.getByRole('button', { name: 'Войти в зал' })
+  assert.ok(await enter.isVisible())
+  assert.ok(await enter.isDisabled())
+  const entrance = await frame()
+  await hold('w', 800)
+  await page.mouse.click(100, 360)
+  assert.equal(await page.evaluate(() => document.pointerLockElement), null)
+  const change = difference(entrance, await frame())
+  assert.ok(change > 0 && change < 1, 'the lights change without moving the camera')
+})
+
+const invalid = { name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('not audio') }
+
+async function chooseTracks(files) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Выбрать музыку' }).click()
+  await (await chooser).setFiles(files)
+}
+
+test('cancelling the picker and choosing an invalid Track leave the menu usable', async () => {
+  await page.goto(server.resolvedUrls.local[0])
+  const enter = page.getByRole('button', { name: 'Войти в зал' })
+  await chooseTracks([])
+  assert.ok(await enter.isDisabled())
+  await chooseTracks([invalid])
+  await page.getByText('Не поддерживается').waitFor()
+  assert.ok(await enter.isDisabled())
+  await chooseTracks('tests/fixtures/tap.wav')
+  await page.getByText('Готов').waitFor()
+  assert.ok(await enter.isEnabled())
+  await chooseTracks([])
+  assert.ok(await enter.isEnabled())
+  assert.ok(await page.getByText('tap.wav').isVisible())
+})
+
+test('a mixed Playlist plays local Tracks in order only after entry, without network traffic', async t => {
+  await page.goto(server.resolvedUrls.local[0])
+  const requests = []
+  const record = request => {
+    if (!request.url().startsWith('blob:')) requests.push(request.url())
+  }
+  page.on('request', record)
+  t.after(() => page.off('request', record))
+  const track = name => ({ name, mimeType: 'audio/wav', buffer: readFileSync('tests/fixtures/' + name) })
+  await chooseTracks([invalid, track('tap.wav'), track('rustle.wav')])
+  await page.getByText('Готов').nth(1).waitFor()
+  assert.deepEqual(await page.getByRole('listitem').allTextContents(), [
+    'broken.wavНе поддерживается', 'tap.wavГотов', 'rustle.wavГотов',
+  ])
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('audio')].every(a => a.paused)))
+  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await page.locator('main').waitFor({ state: 'hidden', timeout: 5000 })
+  for (const duration of [1.4, 1.6]) {
+    await page.waitForFunction(seconds => {
+      const audio = document.querySelector('audio')
+      return audio.duration === seconds && !audio.paused && !audio.muted && audio.volume > 0 && audio.currentTime > 0
+    }, duration, { timeout: 5000 })
+  }
+  assert.deepEqual(requests, [])
+})
+
 async function enterHall() {
   await page.goto(server.resolvedUrls.local[0])
-  await page.mouse.click(100, 360)
+  await chooseTracks('tests/fixtures/tap.wav')
+  await page.getByText('Готов').waitFor()
+  // Keep the same mouse origin for the turns measured below.
+  await page.mouse.move(100, 360)
+  await page.getByRole('button', { name: 'Войти в зал' }).press('Enter')
   await page.waitForFunction(() => !!document.pointerLockElement)
 }
 

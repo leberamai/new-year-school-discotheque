@@ -67,9 +67,10 @@ export function addNewYearTree(room: Group) {
   const bulbs = new BufferGeometry()
   bulbs.setAttribute('position', new Float32BufferAttribute(lights, 3))
   bulbs.setAttribute('color', new Float32BufferAttribute(colors, 3))
-  room.add(ornaments, new Points(bulbs, new PointsMaterial({
+  const garland = new Points(bulbs, new PointsMaterial({
     size: 0.38 * hallScale, map: glow(), transparent: true, depthWrite: false, vertexColors: true,
-  })))
+  }))
+  room.add(ornaments, garland)
 
   const star = new Shape()
   for (let i = 0; i < 10; i++) {
@@ -83,4 +84,5 @@ export function addNewYearTree(room: Group) {
   topper.position.y = 3.18
   topper.rotation.y = -Math.PI / 4
   room.add(topper)
+  return garland
 }

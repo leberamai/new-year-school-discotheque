@@ -2,13 +2,14 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { lstatSync, readdirSync } = require('node:fs')
 
-test('the Pages build contains only the prototype, its script and the Three.js license', () => {
+test('the Pages build contains only the game page, script, styles and Three.js license', () => {
   assert.deepEqual(readdirSync('dist').sort(), ['assets', 'index.html', 'three-LICENSE.txt'])
   assert.ok(lstatSync('dist/assets').isDirectory(), 'expected an assets directory')
-  const scripts = readdirSync('dist/assets')
-  assert.equal(scripts.length, 1, 'expected only the game script in assets')
-  assert.match(scripts[0], /^index-[\w-]+\.js$/)
-  for (const path of ['dist/index.html', 'dist/three-LICENSE.txt', `dist/assets/${scripts[0]}`]) {
+  const assets = readdirSync('dist/assets')
+  assert.equal(assets.length, 2)
+  assert.ok(assets.some(name => /^index-[\w-]+\.js$/.test(name)))
+  assert.ok(assets.some(name => /^index-[\w-]+\.css$/.test(name)))
+  for (const path of ['dist/index.html', 'dist/three-LICENSE.txt', ...assets.map(name => `dist/assets/${name}`)]) {
     assert.ok(lstatSync(path).isFile(), `expected a regular file at ${path}`)
   }
 })

@@ -26,14 +26,16 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
   }
   window.addEventListener('blur', stopWalking)
   document.addEventListener('pointerlockchange', stopWalking)
-  canvas.addEventListener('click', async () => {
+  async function lockPointer() {
     if (document.pointerLockElement) return
     try {
       await canvas.requestPointerLock()
     } catch {
       // Dragging still works if pointer lock is unavailable or was just released.
     }
-  })
+  }
+  canvas.addEventListener('click', lockPointer)
+  void lockPointer()
 
   let turned = false
   canvas.addEventListener('mousemove', event => {

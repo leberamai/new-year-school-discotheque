@@ -5,13 +5,48 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Новогодняя школьная дискотека</title>
     <link rel="icon" href="data:,">
-    <style>
-      body { margin: 0; background: #101427; color: white; }
-      canvas { display: block; width: 100vw; height: 100vh; }
-    </style>
+    <link rel="stylesheet" href="/src/menu.css">
   </head>
   <body>
     <canvas aria-label="Актовый зал"></canvas>
+    <main hidden>
+      <section aria-labelledby="title">
+        <svg class="tape" aria-hidden="true" viewBox="0 0 120 100" fill="none">
+          <path fill="#ffda94" d="M20 7l2 9 8 2-8 2-2 9-2-9-8-2 8-2zm84 60 2 12 10 2-10 2-2 12-2-12-10-2 10-2z"/>
+          <path fill="#a0e2ff" d="M96 4l2 7 6 2-6 2-2 7-2-7-6-2 6-2z"/>
+          <g transform="rotate(13 60 50)">
+            <rect x="14" y="24" width="92" height="58" rx="5" fill="#18243f" stroke="#a8d3ed" stroke-width="2"/>
+            <rect x="20" y="30" width="80" height="35" rx="2" fill="#fff0cf"/>
+            <path stroke="#f18b5c" stroke-width="6" d="M20 56h80"/>
+            <path stroke="#f9c169" stroke-width="4" d="M20 61h80"/>
+            <rect x="31" y="39" width="58" height="20" rx="10" fill="#121a33"/>
+            <path stroke="#779ac0" stroke-width="6" d="M52 49h16"/>
+            <g stroke="#fff0cf" stroke-width="4" stroke-dasharray="4 2">
+              <circle cx="41" cy="49" r="6"/><circle cx="79" cy="49" r="6"/>
+            </g>
+            <path stroke="#a8d3ed" d="M30 81l4-11h52l4 11"/>
+          </g>
+        </svg>
+        <div class="date">Декабрь 2008</div>
+        <h1 id="title">Новогодняя<br>школьная дискотека</h1>
+        <input type="file" accept="audio/*" multiple hidden>
+        <button id="choose">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 19V5h7l2 3h8v4M3 19l3-7h16l-3 7z" stroke-linejoin="round"/>
+          </svg>
+          Выбрать музыку
+        </button>
+        <p>Выберите один или несколько треков. Файлы останутся на вашем компьютере.</p>
+        <ol aria-label="Плейлист" aria-live="polite"></ol>
+        <div role="alert" class="error"></div>
+        <button id="enter" disabled>Войти в зал</button>
+        <footer>
+          <kbd>WASD</kbd> Ходьба <kbd>Shift</kbd> Быстрый шаг
+          <kbd>Мышь</kbd> Обзор <kbd>B</kbd> Покачивание
+        </footer>
+      </section>
+    </main>
+    <audio></audio>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
