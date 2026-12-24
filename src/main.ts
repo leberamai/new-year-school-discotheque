@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { buildHall } from './hall'
 import { showMenu } from './menu'
-import { enableWalk } from './walk'
+import { setupWalk } from './walk'
 import { eyeHeight, hall, hallScale } from './layout'
 
 const canvas = document.querySelector('canvas')!
@@ -42,9 +42,13 @@ function preview(time: number) {
   previewFrame = requestAnimationFrame(preview)
 }
 let previewFrame = requestAnimationFrame(preview)
-showMenu(() => {
+const openMenu = showMenu(() => {
   cancelAnimationFrame(previewFrame)
   garland.material.opacity = 1
   render()
-  enableWalk(canvas, camera, render)
+  resumeWalk()
+})
+const resumeWalk = setupWalk(canvas, camera, render, () => {
+  previewFrame = requestAnimationFrame(preview)
+  openMenu()
 })

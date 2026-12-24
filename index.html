@@ -38,11 +38,17 @@
         </button>
         <p>Выберите один или несколько треков. Файлы останутся на вашем компьютере.</p>
         <ol aria-label="Плейлист" aria-live="polite"></ol>
+        <div class="volume">
+          <label for="volume">Громкость</label>
+          <input id="volume" type="range" min="0" max="100" value="100">
+          <output for="volume">100%</output>
+        </div>
         <div role="alert" class="error"></div>
         <button id="enter" disabled>Войти в зал</button>
         <footer>
           <kbd>WASD</kbd> Ходьба <kbd>Shift</kbd> Быстрый шаг
           <kbd>Мышь</kbd> Обзор <kbd>B</kbd> Покачивание
+          <kbd>Esc</kbd> Меню <kbd>← →</kbd> Треки
         </footer>
       </section>
     </main>

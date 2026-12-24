@@ -6,7 +6,7 @@ const quickSpeed = 3.6
 const acceleration = 12 // m/s²
 const sensitivity = 0.003
 
-export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, render: () => void) {
+export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, render: () => void, onMenu: () => void) {
   camera.rotation.reorder('YXZ')
   const keys = new Set<string>()
   const velocity = new Vector3()
@@ -14,8 +14,11 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
   const step = new Vector3()
   const up = new Vector3(0, 1, 0)
 
+  let active = false
   let bobEnabled = true
   window.addEventListener('keydown', event => {
+    if (!active) return
+    if (event.code === 'Escape') return pause()
     if (event.code === 'KeyB' && !event.repeat) bobEnabled = !bobEnabled
     keys.add(event.code)
   })
@@ -25,9 +28,21 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
     velocity.set(0, 0, 0)
   }
   window.addEventListener('blur', stopWalking)
-  document.addEventListener('pointerlockchange', stopWalking)
+  function pause() {
+    if (!active) return
+    active = false
+    stopWalking()
+    cancelAnimationFrame(frame)
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+    onMenu()
+  }
+  // Some browsers consume Escape themselves while the pointer is locked.
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement) pause()
+    else if (!active) document.exitPointerLock()
+  })
   async function lockPointer() {
-    if (document.pointerLockElement) return
+    if (!active || document.pointerLockElement) return
     try {
       await canvas.requestPointerLock()
     } catch {
@@ -35,10 +50,10 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
     }
   }
   canvas.addEventListener('click', lockPointer)
-  void lockPointer()
 
   let turned = false
   canvas.addEventListener('mousemove', event => {
+    if (!active) return
     if (document.pointerLockElement !== canvas && !(event.buttons & 1)) return
     camera.rotation.y -= event.movementX * sensitivity
     const pitch = camera.rotation.x - event.movementY * sensitivity
@@ -46,7 +61,8 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
     turned = true
   })
 
-  let lastTime = performance.now()
+  let frame = 0
+  let lastTime = 0
   let fromHeight = eyeHeight
   let targetHeight = eyeHeight
   let height = eyeHeight
@@ -97,9 +113,14 @@ export function enableWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
       render()
     }
     turned = false
-    requestAnimationFrame(update)
+    frame = requestAnimationFrame(update)
   }
-  requestAnimationFrame(update)
+  return function resume() {
+    active = true
+    lastTime = performance.now()
+    frame = requestAnimationFrame(update)
+    void lockPointer()
+  }
 }
 
 const { chairs, rearRiser } = hall

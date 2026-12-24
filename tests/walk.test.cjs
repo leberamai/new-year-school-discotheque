@@ -132,6 +132,113 @@ test('a mixed Playlist plays local Tracks in order only after entry, without net
   assert.deepEqual(requests, [])
 })
 
+// Repeat the PCM payload of the tap to give the third recording a distinct sound and duration.
+function doubleTap() {
+  const tap = readFileSync('tests/fixtures/tap.wav')
+  const buffer = Buffer.concat([tap, tap.subarray(44)])
+  buffer.writeUInt32LE(buffer.length - 8, 4)
+  buffer.writeUInt32LE(buffer.length - 44, 40)
+  return { name: 'double.wav', mimeType: 'audio/wav', buffer }
+}
+
+async function playing(seconds) {
+  await page.waitForFunction(duration => {
+    const a = document.querySelector('audio')
+    return !a.paused && a.duration === duration && a.currentTime > 0
+  }, seconds, { timeout: 1000 })
+}
+
+test('left and right switch Tracks in both directions across the Playlist boundary', async () => {
+  await page.goto(server.resolvedUrls.local[0])
+  await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+  await chooseTracks([doubleTap()])
+  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await playing(1.4)
+  await page.keyboard.press('ArrowLeft')
+  await playing(2.8)
+  await page.keyboard.press('ArrowRight')
+  await playing(1.4)
+  await page.keyboard.press('ArrowRight')
+  await playing(1.6)
+  assert.ok(await page.locator('main').isHidden())
+})
+
+test('adding and moving Tracks keeps the current recording playing and changes its successor', async () => {
+  await page.goto(server.resolvedUrls.local[0])
+  await chooseTracks([doubleTap()])
+  await chooseTracks('tests/fixtures/tap.wav')
+  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await playing(2.8)
+  await page.keyboard.press('Escape')
+  const audio = page.locator('audio')
+  const source = await audio.evaluate(a => a.currentSrc)
+  await chooseTracks('tests/fixtures/rustle.wav')
+  await page.getByText('Проверка…').waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Опустить double.wav' }).click({ timeout: 1500 })
+  assert.deepEqual(await page.getByRole('listitem').locator('span').allTextContents(),
+    ['tap.wav', 'double.wav', 'rustle.wav'])
+  assert.equal(await audio.evaluate(a => a.currentSrc), source)
+  await audio.evaluate(a => { a.currentTime = a.duration - 0.1 })
+  await playing(1.6)
+  await page.getByRole('button', { name: 'Вернуться в зал' }).click()
+  await page.keyboard.press('ArrowLeft')
+  await playing(2.8)
+})
+
+test('removing Tracks follows the remaining order, repeats one and allows a fresh Playlist', async () => {
+  await page.goto(server.resolvedUrls.local[0])
+  await chooseTracks([doubleTap()])
+  await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await playing(2.8)
+  await page.keyboard.press('Escape')
+  const resume = page.getByRole('button', { name: 'Вернуться в зал' })
+  const remove = name => page.getByRole('button', { name: 'Удалить ' + name }).click({ timeout: 1500 })
+  await remove('tap.wav')
+  await resume.click()
+  await page.keyboard.press('ArrowRight')
+  await playing(1.6)
+  await page.keyboard.press('Escape')
+  await remove('rustle.wav')
+  await playing(2.8)
+  await page.locator('audio').evaluate(a => { a.currentTime = 2.7 })
+  await page.waitForFunction(() => {
+    const a = document.querySelector('audio')
+    return !a.paused && a.currentTime > 0 && a.currentTime < 1
+  }, null, { timeout: 2000 })
+  await remove('double.wav')
+  assert.ok(await resume.isDisabled())
+  assert.ok(await page.locator('audio').evaluate(a => a.paused))
+  await chooseTracks('tests/fixtures/tap.wav')
+  await resume.click()
+  await playing(1.4)
+})
+
+test('volume keys on the slider leave the Track alone and the setting survives a skip', async () => {
+  await page.goto(server.resolvedUrls.local[0])
+  await chooseTracks([doubleTap()])
+  await chooseTracks('tests/fixtures/tap.wav')
+  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await playing(2.8)
+  await page.keyboard.press('Escape')
+  const slider = page.getByRole('slider', { name: 'Громкость' })
+  await slider.press('Home', { timeout: 1500 })
+  const audio = page.locator('audio')
+  assert.equal(await audio.evaluate(a => a.volume), 0)
+  await slider.press('ArrowRight')
+  const volume = await audio.evaluate(a => a.volume)
+  assert.ok(volume > 0 && volume < 1)
+  await playing(2.8)
+  await page.getByRole('button', { name: 'Вернуться в зал' }).click()
+  await page.keyboard.press('ArrowRight')
+  await playing(1.4)
+  assert.equal(await audio.evaluate(a => a.volume), volume)
+})
+
 async function enterHall() {
   await page.goto(server.resolvedUrls.local[0])
   await chooseTracks('tests/fixtures/tap.wav')
@@ -170,6 +277,39 @@ async function turnTo(x, y = 360) {
   await page.mouse.move(x, y)
   await page.clock.fastForward(50)
 }
+
+test('Esc during a walk releases the mouse and freezes only the Player until returning', async () => {
+  await enterHall()
+  await page.keyboard.press('b')
+  await page.keyboard.down('w')
+  await advance(300)
+  const beforeMenu = await frame()
+  await page.keyboard.press('Escape')
+  const resume = page.getByRole('button', { name: 'Вернуться в зал' })
+  await resume.waitFor({ timeout: 3000 })
+  assert.equal(await page.evaluate(() => document.pointerLockElement), null)
+  await page.keyboard.up('w')
+  await page.mouse.down()
+  const paused = await frame()
+  await turnTo(400)
+  await page.mouse.up()
+  await hold('a', 800)
+  const change = difference(paused, await frame())
+  assert.ok(change > 0 && change < 3, `only the lights move behind the menu (${change})`)
+  const audio = page.locator('audio')
+  const time = await audio.evaluate(a => a.currentTime)
+  await page.waitForFunction(t => {
+    const a = document.querySelector('audio')
+    return !a.paused && a.currentTime !== t
+  }, time, { timeout: 2000 })
+  await resume.click()
+  assert.ok(await page.locator('main').isHidden())
+  const back = await frame()
+  assert.ok(difference(beforeMenu, back) < 0.1, 'same view on return')
+  await advance(500)
+  assert.ok(difference(back, await frame()) < 1, 'no leftover momentum')
+  assert.ok(difference(back, await walk('w', 700)) > 3, 'walking resumes')
+})
 
 test('walking builds speed, coasts briefly on release and comes to rest', async () => {
   await enterHall()

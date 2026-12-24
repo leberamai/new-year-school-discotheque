@@ -64,9 +64,40 @@ button:focus-visible { outline: 3px solid #93ddff; outline-offset: 3px; }
 p, ol { margin: 12px 0 18px; font-size: 14px; color: #d0def6; }
 ol { padding: 0; max-height: 19vh; overflow: auto; }
 ol:empty, p:has(+ ol:not(:empty)) { display: none; }
-li { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+li { display: flex; align-items: center; gap: 5px; padding: 5px 4px; }
 li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-li small { margin-left: auto; flex: none; font-size: 13px; }
+li small { margin-left: auto; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+li[aria-current] { background: #ffce801a; color: #ffda94; border-radius: 6px; }
+li[aria-current] span::before { content: "▶  "; }
+li button {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border-radius: 6px;
+  border-color: #88b8ec55;
+  color: #d8edff;
+  background: #33496a;
+}
+li button:focus-visible { outline-offset: 0; }
+li button:disabled { opacity: 0.55; }
+.up::before { content: "↑"; }
+.down::before { content: "↓"; }
+.remove { color: #ffb7a3; background: #492f42; border-color: #fbad9455; }
+.remove::before { content: "×"; font-size: 20px; }
+.settings h1 { margin-bottom: 18px; font-size: 32px; }
+.settings .tape { top: 18px; width: 82px; }
+.volume {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  font-size: 14px;
+  color: #d0def6;
+}
+#volume { accent-color: #ffcb79; cursor: pointer; }
+output { color: #ffda94; text-align: right; font-variant-numeric: tabular-nums; }
 .ready { color: #8de4c8; }
 .error { color: #ffad9a; }
 button:disabled {
