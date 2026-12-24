@@ -8,10 +8,19 @@
     <style>
       body { margin: 0; background: #101427; color: white; font: 15px system-ui; }
       canvas { display: block; width: 100vw; height: 100vh; }
-      nav:not([hidden]) {
-        position: fixed; bottom: 3%; left: 50%; transform: translateX(-50%);
+      nav:not([hidden]), #variants:not([hidden]) {
+        position: fixed; left: 50%; transform: translateX(-50%);
         display: flex; padding: 5px; gap: 3px; background: #101427ee;
         border: 1px solid #ffffff38; border-radius: 14px; white-space: nowrap;
+      }
+      nav { bottom: 3%; }
+      #variants { top: 12px; }
+      #variants button { min-width: 112px; padding: 5px 12px; font-weight: 600; }
+      #variants small { display: block; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+      #variants button[aria-busy=true] { background: #ffffff30; }
+      #warning:not(:empty) {
+        position: fixed; left: 50%; top: 82px; transform: translateX(-50%);
+        background: #101427ee; border-radius: 8px; padding: 8px 12px;
       }
       button {
         font: inherit; cursor: pointer; padding: 9px 14px; color: inherit;
@@ -21,11 +30,24 @@
       button[aria-pressed=true] { background: #ffd69d; color: #241930; }
       #pause { width: 6em; color: #ffd69d; }
       p { position: fixed; inset: 40% 0 auto; text-align: center; }
+      @media (min-width: 1100px) {
+        #variants:not([hidden]) { left: 16px; transform: none; }
+      }
+      @media (max-width: 730px) {
+        body { font-size: 13px; }
+        nav:not([hidden]) { width: max-content; max-width: 94%; flex-wrap: wrap; justify-content: center; }
+        button { padding: 7px 8px; }
+        #variants { width: 94%; }
+        #variants button { flex: 1; min-width: 0; font-size: min(3.3vw, 13px); padding: 5px 0; }
+        #variants small { font-size: min(3vw, 12px); }
+      }
     </style>
   </head>
   <body>
     <canvas aria-label="Танец и посадка у окон актового зала"></canvas>
     <p role="status">Загружаем модели…</p>
+    <div id="variants" role="group" aria-label="Сжатие модели" hidden></div>
+    <div id="warning" role="status"></div>
     <nav hidden aria-label="Ракурсы и воспроизведение">
       <button id="pause">Пауза</button>
     </nav>

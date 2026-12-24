@@ -6,9 +6,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildHall } from '../src/hall'
 import { eyeHeight, hall } from '../src/layout'
 import { dance, seated } from './motion'
+import { compareStudents } from './variants'
+
+const local = new URLSearchParams(location.search).has('humanoit')
 
 async function start() {
   const loader = new GLTFLoader()
+  if (local) document.querySelector('p')!.textContent = 'Загружаем локальную модель Humanoit…'
   const [woman, man] = await Promise.all([
     loader.loadAsync(new URL('./woman.glb', import.meta.url).href),
     loader.loadAsync(new URL('./man.glb', import.meta.url).href),
@@ -44,15 +48,52 @@ async function start() {
   controls.maxDistance = 5
   const pause = document.querySelector<HTMLButtonElement>('#pause')!
   let activeView: HTMLButtonElement | undefined
-  function addView(label: string, [dx, dy, dz]: Vector3Tuple, [tx, ty, tz]: Vector3Tuple) {
+  let needsFrame = true
+  controls.addEventListener('change', () => { needsFrame = true })
+  let animateStudent: ((seconds: number, sitting: boolean) => void) | undefined
+  let sitting = false
+  if (local) {
+    let avatar: typeof woman.scene
+    const swap = document.createElement('button')
+    swap.textContent = 'Поменять местами'
+    pause.after(swap)
+    function placeStudent() {
+      if (!avatar) return
+      woman.scene.visible = sitting
+      man.scene.visible = !sitting
+      avatar.position.x = sitting ? x + 0.015 : woman.scene.position.x
+      avatar.position.z = sitting ? z : woman.scene.position.z
+      avatar.rotation.y = sitting ? man.scene.rotation.y : woman.scene.rotation.y
+      needsFrame = true
+    }
+    swap.onclick = () => {
+      sitting = !sitting
+      placeStudent()
+      activeView?.click()
+    }
+    await compareStudents(loader, student => {
+      avatar?.removeFromParent()
+      avatar = student.scene
+      animateStudent = student.animate
+      scene.add(avatar)
+      placeStudent()
+    })
+  }
+  function addView(label: string, [dx, dy, dz]: Vector3Tuple, [tx, ty, tz]: Vector3Tuple, portrait = false) {
     const button = document.createElement('button')
     button.textContent = label
     button.setAttribute('aria-pressed', 'false')
     pause.before(button)
     button.onclick = () => {
-      camera.position.set(x + dx, dy, z + dz)
-      controls.target.set(x + tx, ty, z + tz)
+      if (sitting && portrait) {
+        camera.position.set(x + 0.7, 1.4, z - 0.26)
+        controls.target.set(x, 1.23, z)
+      } else {
+        camera.position.set(x + dx, dy, z + dz)
+        controls.target.set(x + tx, ty, z + tz)
+      }
       controls.update()
+      needsFrame = true
       activeView?.setAttribute('aria-pressed', 'false')
       button.setAttribute('aria-pressed', 'true')
       activeView = button
@@ -62,13 +103,14 @@ async function start() {
   addView('Общий вид', [3.15, eyeHeight, -1.75], [0.86, 0.8, 0.46])
   addView('Танец', [3.1, 1.02, -1.08], [1.45, 0.77, 0.85])
   addView('Посадка', [0.36, 0.64, -2.38], [0.15, 0.69, 0])
-  addView('Вблизи', [2.03, eyeHeight, 0.4], [1.45, 1.45, 0.85])
+  addView('Вблизи', [2.03, eyeHeight, 0.4], [1.45, 1.45, 0.85], true)
 
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
+    needsFrame = true
   }
   resize()
   window.addEventListener('resize', resize)
@@ -85,13 +127,18 @@ async function start() {
   renderer.setAnimationLoop(now => {
     if (!paused) seconds += (now - previous) / 1000
     previous = now
-    move(seconds)
-    sit(seconds)
+    if (paused && !needsFrame) return
+    needsFrame = false
+    if (woman.scene.visible) move(seconds)
+    if (man.scene.visible) sit(seconds)
+    animateStudent?.(seconds, sitting)
     renderer.render(scene, camera)
   })
 }
 
 start().catch(error => {
-  document.querySelector('p')!.textContent = 'Не удалось открыть пробу. Проверьте загрузку моделей и поддержку WebGL 2.'
+  document.querySelector('p')!.textContent = local
+    ? 'Не удалось открыть пробу. Проверьте private/characters/humanoit/student-01.glb и поддержку WebGL 2.'
+    : 'Не удалось открыть пробу. Проверьте загрузку моделей и поддержку WebGL 2.'
   console.error(error)
 })
