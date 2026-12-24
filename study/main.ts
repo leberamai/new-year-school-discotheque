@@ -1,4 +1,6 @@
-import { Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, SpotLight, WebGLRenderer } from 'three'
+import {
+  Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, SpotLight, type Vector3Tuple, WebGLRenderer,
+} from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildHall } from '../src/hall'
@@ -40,22 +42,28 @@ async function start() {
   const controls = new OrbitControls(camera, canvas)
   controls.minDistance = 0.25
   controls.maxDistance = 5
-  const views = [
-    [3.15, eyeHeight, -1.75, 0.86, 0.8, 0.46],
-    [3.1, 1.02, -1.08, 1.45, 0.77, 0.85],
-    [0.36, 0.64, -2.38, 0.15, 0.69, 0],
-    [2.03, eyeHeight, 0.4, 1.45, 1.45, 0.85],
-  ]
-  const buttons = document.querySelectorAll<HTMLButtonElement>('nav button:not(#pause)')
-  function view(index: number) {
-    const [dx, dy, dz, tx, ty, tz] = views[index]
-    camera.position.set(x + dx, dy, z + dz)
-    controls.target.set(x + tx, ty, z + tz)
-    controls.update()
-    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)))
+  const pause = document.querySelector<HTMLButtonElement>('#pause')!
+  let activeView: HTMLButtonElement | undefined
+  function addView(label: string, [dx, dy, dz]: Vector3Tuple, [tx, ty, tz]: Vector3Tuple) {
+    const button = document.createElement('button')
+    button.textContent = label
+    button.setAttribute('aria-pressed', 'false')
+    pause.before(button)
+    button.onclick = () => {
+      camera.position.set(x + dx, dy, z + dz)
+      controls.target.set(x + tx, ty, z + tz)
+      controls.update()
+      activeView?.setAttribute('aria-pressed', 'false')
+      button.setAttribute('aria-pressed', 'true')
+      activeView = button
+    }
+    if (!activeView) button.click()
   }
-  buttons.forEach((button, i) => button.onclick = () => view(i))
-  view(0)
+  addView('Общий вид', [3.15, eyeHeight, -1.75], [0.86, 0.8, 0.46])
+  addView('Танец', [3.1, 1.02, -1.08], [1.45, 0.77, 0.85])
+  addView('Посадка', [0.36, 0.64, -2.38], [0.15, 0.69, 0])
+  addView('Вблизи', [2.03, eyeHeight, 0.4], [1.45, 1.45, 0.85])
+
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.setSize(innerWidth, innerHeight, false)
@@ -68,7 +76,6 @@ async function start() {
   let paused = false
   let seconds = 0
   let previous = performance.now()
-  const pause = document.querySelector<HTMLButtonElement>('#pause')!
   pause.onclick = () => {
     paused = !paused
     pause.textContent = paused ? 'Пуск' : 'Пауза'
