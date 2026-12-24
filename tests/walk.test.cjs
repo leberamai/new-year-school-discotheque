@@ -391,6 +391,29 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
 })
 
+test('the chair hint guides the approach and disappears in the menu and on sitting', async () => {
+  await enterHall()
+  const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
+  assert.ok(await hint.isHidden())
+  await walk('w', 4000)
+  assert.ok(await hint.isVisible(), 'near a chair before looking down')
+  assert.equal(await hint.locator('kbd').innerText(), 'E')
+  assert.match(await hint.innerText(), /Посмотрите на стул/)
+  await turnTo(100, 650)
+  assert.equal((await hint.innerText()).replace(/\s+/g, ' '), 'E Сесть')
+  await page.keyboard.press('Escape')
+  assert.ok(await hint.isHidden())
+  await page.getByRole('button', { name: 'Вернуться в зал' }).click()
+  assert.ok(await hint.isVisible())
+  await page.keyboard.press('e')
+  assert.ok(await hint.isHidden())
+  await advance(700)
+  assert.ok(await hint.isHidden())
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(await hint.isHidden(), 'facing away from the chairs')
+})
+
 test('looking just above a nearby backrest does not select the chair', async () => {
   await enterHall()
   await walk('w', 3710)
@@ -475,6 +498,36 @@ test('switching Tracks and reopening the Playlist keep the Player seated', async
 })
 
 for (const wall of ['windows', 'doors']) {
+  test(`seated by the ${wall}, horizontal look stops at 90 degrees on each side until standing`, async () => {
+    await enterHall()
+    await sitBy(wall)
+    const origin = wall === 'windows' ? 100 : 1159
+    const sign = wall === 'windows' ? 1 : -1
+    const straight = await frame()
+
+    // A quarter turn takes just under 524 pixels at the game's mouse sensitivity.
+    await turnTo(origin + sign * 500, 650)
+    const almost = await frame()
+    await turnTo(origin + sign * 524, 650)
+    const edge = await frame()
+    assert.ok(difference(almost, edge) > 0.5, 'can turn all the way to the side')
+    await turnTo(origin + sign * 700, 650)
+    assert.ok(difference(edge, await frame()) < 0.1, 'cannot look behind the chair')
+    await turnTo(origin + sign * 176, 650)
+    // The mouse travels in whole pixels, so 524 px overshoots the centre by about 0.07°.
+    assert.ok(difference(straight, await frame()) < 2.5, 'a quarter turn returns to centre')
+    await turnTo(origin - sign * 348, 650)
+    const opposite = await frame()
+    assert.ok(difference(edge, opposite) > 5, 'can face the other side')
+    await turnTo(origin - sign * 500, 650)
+    assert.ok(difference(opposite, await frame()) < 0.1, 'the other limit holds')
+    await page.keyboard.press('e')
+    await advance(700)
+    const standing = await frame()
+    await turnTo(origin - sign * 700, 650)
+    assert.ok(difference(standing, await frame()) > 3, 'can turn past the limit while standing')
+  })
+
   test(`stand by the ${wall} with E or a step, then walk without crossing the chairs`, async () => {
     await enterHall()
     await sitBy(wall)

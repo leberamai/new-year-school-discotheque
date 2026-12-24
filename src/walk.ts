@@ -1,6 +1,6 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { chairClearance, eyeHeight, hall, playerRadius } from './layout'
-import { chairInView, sitDown, standUp } from './seating'
+import { lookForChair, sitDown, standUp } from './seating'
 
 const speed = 2.4
 const quickSpeed = 3.6
@@ -18,7 +18,20 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let active = false
   let bobEnabled = true
   let seat: Vector3 | undefined
+  let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
+  const hint = document.querySelector<HTMLElement>('#chair-hint')!
+  const guidance = hint.querySelector('span')!
+  function updateHint() {
+    if (!active || seat || transition) {
+      hint.hidden = true
+      return
+    }
+    const target = lookForChair(camera)
+    hint.hidden = !target.seat && !target.nearby
+    guidance.hidden = !!target.seat
+  }
+
   window.addEventListener('keydown', event => {
     if (!active) return
     if (event.code === 'Escape') return pause()
@@ -28,11 +41,12 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       transition = standUp(camera, seat)
       seat = undefined
     } else if (event.code === 'KeyE' && !event.repeat && !transition) {
-      seat = chairInView(camera)
+      seat = lookForChair(camera).seat
       if (seat) {
         stopWalking()
         bob = 0
         transition = sitDown(camera, seat)
+        updateHint()
       }
       return
     }
@@ -48,6 +62,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   function pause() {
     if (!active) return
     active = false
+    updateHint()
     stopWalking()
     cancelAnimationFrame(frame)
     if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -72,7 +87,8 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   canvas.addEventListener('mousemove', event => {
     if (!active || transition) return
     if (document.pointerLockElement !== canvas && !(event.buttons & 1)) return
-    camera.rotation.y -= event.movementX * sensitivity
+    const yaw = camera.rotation.y - event.movementX * sensitivity
+    camera.rotation.y = seat ? MathUtils.clamp(yaw, seatedYaw - Math.PI / 2, seatedYaw + Math.PI / 2) : yaw
     const pitch = camera.rotation.x - event.movementY * sensitivity
     camera.rotation.x = MathUtils.clamp(pitch, -Math.PI / 2, Math.PI / 2)
     turned = true
@@ -92,7 +108,11 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     frame = requestAnimationFrame(update)
     if (seat || transition) {
       if (transition) {
-        if (transition(seconds)) transition = undefined
+        if (transition(seconds)) {
+          transition = undefined
+          if (seat) seatedYaw = camera.rotation.y
+          updateHint()
+        }
         render()
       } else if (turned) render()
       turned = false
@@ -136,12 +156,14 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       bob = MathUtils.damp(bob, offset, 22, seconds)
       if (!offset && Math.abs(bob) < 0.0001) bob = 0
       camera.position.y = height + bob
+      updateHint()
       render()
     }
     turned = false
   }
   return function resume() {
     active = true
+    updateHint()
     lastTime = performance.now()
     frame = requestAnimationFrame(update)
     void lockPointer()

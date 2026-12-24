@@ -3,20 +3,27 @@ import { chairClearance, eyeHeight, hall, seatedEyeHeight } from './layout'
 
 const { chairs } = hall
 
-export function chairInView(camera: PerspectiveCamera) {
+export function lookForChair(camera: PerspectiveCamera) {
   const gaze = new Ray(camera.position, camera.getWorldDirection(new Vector3()))
   const bounds = new Box3()
   const hit = new Vector3()
   let nearest = Infinity
+  let nearby = false
   let seat: Vector3 | undefined
   for (const { x, firstZ, count } of chairs.rows) {
+    const dx = x - camera.position.x
+    if (Math.abs(dx) > 1.5) continue
     // At the end of a row only the first chair on that side is reachable.
     const besideRow = Math.abs(camera.position.x) > Math.abs(x) - chairClearance
     const end = camera.position.z < firstZ ? 0 : count - 1
     for (let i = 0; i < count; i++) {
       if (besideRow && i !== end) continue
       const z = firstZ + i * chairs.spacing
-      if (Math.hypot(x - camera.position.x, z - camera.position.z) > 1.5) continue
+      const dz = z - camera.position.z
+      const distanceXZ = Math.hypot(dx, dz)
+      if (distanceXZ > 1.5) continue
+      // Guide the Player towards a nearby seat before they look down at it.
+      if (dx * gaze.direction.x + dz * gaze.direction.z > distanceXZ * 0.6) nearby = true
       const halfDepth = chairs.depth / 2
       const halfWidth = chairs.width / 2
       bounds.min.set(x - halfDepth, chairs.seatHeight - 0.08, z - halfWidth)
@@ -34,7 +41,7 @@ export function chairInView(camera: PerspectiveCamera) {
       }
     }
   }
-  return seat
+  return { seat, nearby }
 }
 
 export function standUp(camera: PerspectiveCamera, seat: Vector3) {

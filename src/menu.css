@@ -5,6 +5,35 @@ body {
   font: 16px/1.45 "Segoe UI", sans-serif;
 }
 canvas { display: block; width: 100vw; height: 100vh; }
+#chair-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 8vh;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border: 1px solid #b6d9ff60;
+  border-radius: 10px;
+  background: #101731e6;
+  box-shadow: 0 3px 16px #060c2055;
+  pointer-events: none;
+  white-space: nowrap;
+  font-weight: 600;
+}
+#chair-hint span {
+  margin-right: 10px;
+  padding-right: 14px;
+  border-right: 1px solid #ffffff40;
+  font-size: 14px;
+  color: #d0def6;
+}
+#chair-hint kbd {
+  min-width: 2em;
+  margin-right: 5px;
+  background: #ffcb79;
+  border-color: #ffdf9e #ffcb79 #cb8c47;
+  color: #211838;
+  font-weight: bold;
+}
 main:not([hidden]) {
   position: fixed;
   inset: 0;
