@@ -36,18 +36,20 @@ export function showMenu(onEnter: () => void) {
   const message = menu.querySelector<HTMLElement>('[role=alert]')!
   const audio = document.querySelector('audio')!
   const tracks: Track[] = []
-  let starting = false
   let current: Track | undefined
 
-  function updateControls() {
-    enter.disabled = starting || !tracks.some(track => track.ready)
+  function updateEntry() {
+    enter.disabled = list.inert || !tracks.some(track => track.ready)
+  }
+
+  function updateOrder() {
     tracks.forEach(({ row }, index) => {
       row.querySelector<HTMLButtonElement>('.up')!.disabled = index === 0
       row.querySelector<HTMLButtonElement>('.down')!.disabled = index === tracks.length - 1
     })
   }
 
-  function move(track: Track, offset: number) {
+  function move(track: Track, offset: 1 | -1) {
     const index = tracks.indexOf(track)
     const other = tracks[index + offset]
     if (!other) return
@@ -55,7 +57,7 @@ export function showMenu(onEnter: () => void) {
     tracks.splice(index + offset, 0, track)
     if (offset < 0) other.row.before(track.row)
     else other.row.after(track.row)
-    updateControls()
+    updateOrder()
     track.row.scrollIntoView({ block: 'nearest' })
   }
 
@@ -63,8 +65,9 @@ export function showMenu(onEnter: () => void) {
     const index = tracks.indexOf(track)
     tracks.splice(index, 1)
     track.row.remove()
-    if (track === current) void playNext(1, index - 1)
-    updateControls()
+    if (track === current) void playFrom(index)
+    updateOrder()
+    updateEntry()
   }
 
   menu.hidden = false
@@ -98,11 +101,11 @@ export function showMenu(onEnter: () => void) {
       return track
     })
     tracks.push(...added)
-    updateControls()
+    updateOrder()
     for (const track of added) {
       if (!track.row.isConnected) continue
       setStatus(track, await canPlay(track.file) ? 'Готов' : 'Не поддерживается')
-      updateControls()
+      updateEntry()
     }
   }
 
@@ -118,11 +121,15 @@ export function showMenu(onEnter: () => void) {
     }
   }
 
-  async function playNext(direction = 1, after = current ? tracks.indexOf(current) : -1): Promise<boolean> {
+  function skip(direction: 1 | -1): Promise<boolean> {
+    return playFrom(current ? tracks.indexOf(current) + direction : 0, direction)
+  }
+
+  async function playFrom(start: number, direction: 1 | -1 = 1): Promise<boolean> {
     audio.onerror = null
     audio.onended = null
-    for (let step = 1; step <= tracks.length; step++) {
-      const index = (after + step * direction + tracks.length) % tracks.length
+    for (let step = 0; step < tracks.length; step++) {
+      const index = (start + step * direction + tracks.length) % tracks.length
       const track = tracks[index]
       if (!track.ready) continue
       select(track)
@@ -135,13 +142,14 @@ export function showMenu(onEnter: () => void) {
         if (audio.src !== url) return false
         if (!audio.error) break
         setStatus(track, 'Ошибка воспроизведения')
-        continue
+        // The Playlist may have changed while the browser was opening this Track.
+        return skip(direction)
       }
       if (audio.src !== url) return false
-      audio.onended = () => playNext()
+      audio.onended = () => skip(1)
       audio.onerror = () => {
         setStatus(track, 'Ошибка воспроизведения')
-        void playNext()
+        void skip(1)
       }
       return true
     }
@@ -149,35 +157,33 @@ export function showMenu(onEnter: () => void) {
     if (audio.src) URL.revokeObjectURL(audio.src)
     audio.removeAttribute('src')
     audio.load()
-    updateControls()
+    updateEntry()
     return false
   }
 
   window.addEventListener('keydown', event => {
     if (!menu.hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
-    if (event.code === 'ArrowLeft') void playNext(-1)
-    if (event.code === 'ArrowRight') void playNext()
+    if (event.code === 'ArrowLeft') void skip(-1)
+    if (event.code === 'ArrowRight') void skip(1)
   })
 
   enter.onclick = async () => {
-    starting = true
-    list.inert = enter.disabled = choose.disabled = true
     message.textContent = ''
-    if (!current && !await playNext()) {
-      message.textContent = 'Не удалось включить музыку. Попробуйте ещё раз.'
-      starting = false
+    if (!current) {
+      list.inert = enter.disabled = choose.disabled = true
+      const started = await playFrom(0)
       list.inert = choose.disabled = false
-      updateControls()
-      return
+      updateEntry()
+      if (!started) {
+        message.textContent = 'Не удалось включить музыку. Попробуйте ещё раз.'
+        return
+      }
     }
     menu.hidden = true
     onEnter()
   }
 
   return function openMenu() {
-    starting = false
-    list.inert = choose.disabled = false
-    updateControls()
     menu.classList.add('settings')
     menu.querySelector('h1')!.textContent = 'Плейлист'
     enter.textContent = 'Вернуться в зал'

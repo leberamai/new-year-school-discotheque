@@ -164,14 +164,18 @@ test('left and right switch Tracks in both directions across the Playlist bounda
   assert.ok(await page.locator('main').isHidden())
 })
 
-test('adding and moving Tracks keeps the current recording playing and changes its successor', async () => {
+async function openPlayingPlaylist(remaining) {
   await page.goto(server.resolvedUrls.local[0])
   await chooseTracks([doubleTap()])
-  await chooseTracks('tests/fixtures/tap.wav')
+  await chooseTracks(remaining)
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: 'Войти в зал' }).click()
   await playing(2.8)
   await page.keyboard.press('Escape')
+}
+
+test('adding and moving Tracks keeps the current recording playing and changes its successor', async () => {
+  await openPlayingPlaylist('tests/fixtures/tap.wav')
   const audio = page.locator('audio')
   const source = await audio.evaluate(a => a.currentSrc)
   await chooseTracks('tests/fixtures/rustle.wav')
@@ -188,13 +192,7 @@ test('adding and moving Tracks keeps the current recording playing and changes i
 })
 
 test('removing Tracks follows the remaining order, repeats one and allows a fresh Playlist', async () => {
-  await page.goto(server.resolvedUrls.local[0])
-  await chooseTracks([doubleTap()])
-  await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
-  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
-  await playing(2.8)
-  await page.keyboard.press('Escape')
+  await openPlayingPlaylist(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   const resume = page.getByRole('button', { name: 'Вернуться в зал' })
   const remove = name => page.getByRole('button', { name: 'Удалить ' + name }).click({ timeout: 1500 })
   await remove('tap.wav')
@@ -218,13 +216,7 @@ test('removing Tracks follows the remaining order, repeats one and allows a fres
 })
 
 test('volume keys on the slider leave the Track alone and the setting survives a skip', async () => {
-  await page.goto(server.resolvedUrls.local[0])
-  await chooseTracks([doubleTap()])
-  await chooseTracks('tests/fixtures/tap.wav')
-  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
-  await playing(2.8)
-  await page.keyboard.press('Escape')
+  await openPlayingPlaylist('tests/fixtures/tap.wav')
   const slider = page.getByRole('slider', { name: 'Громкость' })
   await slider.press('Home', { timeout: 1500 })
   const audio = page.locator('audio')
