@@ -231,10 +231,10 @@ test('volume keys on the slider leave the Track alone and the setting survives a
   assert.equal(await audio.evaluate(a => a.volume), volume)
 })
 
-async function enterHall() {
+async function enterHall(files = 'tests/fixtures/tap.wav') {
   await page.goto(server.resolvedUrls.local[0])
-  await chooseTracks('tests/fixtures/tap.wav')
-  await page.getByText('Готов').waitFor()
+  await chooseTracks(files)
+  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
   // Keep the same mouse origin for the turns measured below.
   await page.mouse.move(100, 360)
   await page.getByRole('button', { name: 'Войти в зал' }).press('Enter')
@@ -390,6 +390,93 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   const wall = await walk('d', 450)
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
 })
+
+test('E needs a nearby chair in view and eases the Player into a seat by the windows', async () => {
+  await enterHall()
+  const distant = await frame()
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(difference(distant, await frame()) < 0.1, 'no seat across the hall')
+
+  await walk('w', 4000)
+  await turnTo(100, 170)
+  const lookingUp = await frame()
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(difference(lookingUp, await frame()) < 0.1, 'looking above the chairs')
+
+  await turnTo(100, 650)
+  const chair = await frame()
+  await page.keyboard.press('e')
+  await advance(200)
+  const turning = await frame()
+  await advance(600)
+  const seated = await frame()
+  assert.ok(difference(chair, turning) > 5, 'starts sitting down')
+  assert.ok(difference(turning, seated) > 5, 'finishes turning towards the Dance Floor')
+  assert.ok(await page.locator('main').isHidden())
+  await turnTo(300, 650)
+  assert.ok(difference(seated, await frame()) > 5, 'can look around while seated')
+  await turnTo(100, 650)
+  assert.ok(difference(seated, await frame()) < 0.1, 'no drift')
+})
+
+test('switching Tracks and reopening the Playlist keep the Player seated', async () => {
+  await enterHall(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+  await turnTo(635)
+  await walk('s', 1160)
+  await turnTo(1159, 650)
+  await page.keyboard.press('e')
+  await advance(700)
+  await turnTo(930, 600)
+  const seated = await frame()
+  const duration = await page.locator('audio').evaluate(a => a.duration)
+  await page.keyboard.press('ArrowRight')
+  await playing(duration === 1.4 ? 1.6 : 1.4)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('e')
+  await page.getByRole('button', { name: 'Вернуться в зал' }).click()
+  await advance(700)
+  assert.ok(difference(seated, await frame()) < 0.1, 'same seated view after switching and returning')
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(difference(seated, await frame()) > 2, 'still able to stand up')
+})
+
+for (const wall of ['windows', 'doors']) {
+  test(`stand by the ${wall} with E or a step, then walk without crossing the chairs`, async () => {
+    await enterHall()
+    if (wall === 'windows') {
+      await walk('w', 4000)
+      await turnTo(100, 650)
+    } else {
+      await turnTo(635)
+      await walk('s', 1160)
+      await turnTo(1159, 650)
+    }
+    await page.keyboard.press('e')
+    await advance(700)
+    const seated = await frame()
+    await page.keyboard.press('e')
+    await advance(200)
+    const rising = await frame()
+    await advance(500)
+    const standing = await frame()
+    assert.ok(difference(seated, rising) > 0.5, 'starts rising')
+    assert.ok(difference(rising, standing) > 1, 'finishes standing up')
+    assert.ok(difference(standing, await walk('s', 450)) < 1, 'chair stops a backward step')
+
+    // Turn back to the same seat, then stand with a short tap of W.
+    await turnTo(wall === 'windows' ? 1147 : 112, 1000)
+    await page.keyboard.press('e')
+    await advance(700)
+    assert.ok(difference(seated, await frame()) < 0.1, 'same seat on the second visit')
+    await page.keyboard.press('w')
+    await advance(700)
+    assert.ok(difference(standing, await frame()) < 0.1, 'both ways up leave the same view')
+    assert.ok(difference(standing, await walk('w', 850)) > 3, 'free to walk into the hall')
+  })
+}
 
 test('the chair row stops a sideways step before the wall but leaves the entrance clear', async () => {
   await enterHall()

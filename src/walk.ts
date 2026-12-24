@@ -1,5 +1,6 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { eyeHeight, hall, playerRadius } from './layout'
+import { chairInView, sitDown, standUp } from './seating'
 
 const speed = 2.4
 const quickSpeed = 3.6
@@ -16,9 +17,25 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
 
   let active = false
   let bobEnabled = true
+  let seat: Vector3 | undefined
+  let transition: ((seconds: number) => boolean) | undefined
   window.addEventListener('keydown', event => {
     if (!active) return
     if (event.code === 'Escape') return pause()
+    const stepKey = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)
+    if (seat && (event.code === 'KeyE' || stepKey)) {
+      if (event.repeat) return
+      transition = standUp(camera, seat)
+      seat = undefined
+    } else if (event.code === 'KeyE' && !event.repeat && !transition) {
+      seat = chairInView(camera)
+      if (seat) {
+        stopWalking()
+        bob = 0
+        transition = sitDown(camera, seat)
+      }
+      return
+    }
     if (event.code === 'KeyB' && !event.repeat) bobEnabled = !bobEnabled
     keys.add(event.code)
   })
@@ -53,7 +70,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
 
   let turned = false
   canvas.addEventListener('mousemove', event => {
-    if (!active) return
+    if (!active || transition) return
     if (document.pointerLockElement !== canvas && !(event.buttons & 1)) return
     camera.rotation.y -= event.movementX * sensitivity
     const pitch = camera.rotation.x - event.movementY * sensitivity
@@ -72,6 +89,15 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   function update(time: number) {
     const seconds = MathUtils.clamp((time - lastTime) / 1000, 0, 0.1)
     lastTime = time
+    frame = requestAnimationFrame(update)
+    if (seat || transition) {
+      if (transition) {
+        if (transition(seconds)) transition = undefined
+        render()
+      } else if (turned) render()
+      turned = false
+      return
+    }
     const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
     const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
     const walking = right || forward || velocity.lengthSq() > 0
@@ -113,7 +139,6 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       render()
     }
     turned = false
-    frame = requestAnimationFrame(update)
   }
   return function resume() {
     active = true

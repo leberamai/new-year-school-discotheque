@@ -117,6 +117,7 @@ footer {
   color: #c5cfe5;
   font-size: 14px;
 }
+footer kbd:last-of-type + span { grid-column: span 3; }
 kbd {
   display: inline-block;
   min-width: 3.6em;
