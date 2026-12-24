@@ -21,15 +21,8 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
   const hint = document.querySelector<HTMLElement>('#chair-hint')!
-  const guidance = hint.querySelector('span')!
   function updateHint() {
-    if (!active || seat || transition) {
-      hint.hidden = true
-      return
-    }
-    const target = lookForChair(camera)
-    hint.hidden = !target.seat && !target.nearby
-    guidance.hidden = !!target.seat
+    hint.hidden = !active || !!seat || !!transition || !lookForChair(camera)
   }
 
   window.addEventListener('keydown', event => {
@@ -41,7 +34,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       transition = standUp(camera, seat)
       seat = undefined
     } else if (event.code === 'KeyE' && !event.repeat && !transition) {
-      seat = lookForChair(camera).seat
+      seat = lookForChair(camera)
       if (seat) {
         stopWalking()
         bob = 0

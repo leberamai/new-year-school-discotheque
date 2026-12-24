@@ -391,15 +391,15 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
 })
 
-test('the chair hint guides the approach and disappears in the menu and on sitting', async () => {
+test('the chair hint appears only when E can seat the Player', async () => {
   await enterHall()
   const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
   assert.ok(await hint.isHidden())
   await walk('w', 4000)
-  assert.ok(await hint.isVisible(), 'near a chair before looking down')
-  assert.equal(await hint.locator('kbd').innerText(), 'E')
-  assert.match(await hint.innerText(), /Посмотрите на стул/)
+  assert.ok(await hint.isHidden(), 'no prompt just for being near a chair')
   await turnTo(100, 650)
+  assert.ok(await hint.isVisible())
+  assert.equal(await hint.locator('kbd').innerText(), 'E')
   assert.equal((await hint.innerText()).replace(/\s+/g, ' '), 'E Сесть')
   await page.keyboard.press('Escape')
   assert.ok(await hint.isHidden())

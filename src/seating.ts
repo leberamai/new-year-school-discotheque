@@ -8,7 +8,6 @@ export function lookForChair(camera: PerspectiveCamera) {
   const bounds = new Box3()
   const hit = new Vector3()
   let nearest = Infinity
-  let nearby = false
   let seat: Vector3 | undefined
   for (const { x, firstZ, count } of chairs.rows) {
     const dx = x - camera.position.x
@@ -19,11 +18,7 @@ export function lookForChair(camera: PerspectiveCamera) {
     for (let i = 0; i < count; i++) {
       if (besideRow && i !== end) continue
       const z = firstZ + i * chairs.spacing
-      const dz = z - camera.position.z
-      const distanceXZ = Math.hypot(dx, dz)
-      if (distanceXZ > 1.5) continue
-      // Guide the Player towards a nearby seat before they look down at it.
-      if (dx * gaze.direction.x + dz * gaze.direction.z > distanceXZ * 0.6) nearby = true
+      if (Math.hypot(dx, z - camera.position.z) > 1.5) continue
       const halfDepth = chairs.depth / 2
       const halfWidth = chairs.width / 2
       bounds.min.set(x - halfDepth, chairs.seatHeight - 0.08, z - halfWidth)
@@ -41,7 +36,7 @@ export function lookForChair(camera: PerspectiveCamera) {
       }
     }
   }
-  return { seat, nearby }
+  return seat
 }
 
 export function standUp(camera: PerspectiveCamera, seat: Vector3) {
