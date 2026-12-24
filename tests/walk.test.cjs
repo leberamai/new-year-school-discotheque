@@ -391,6 +391,28 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
 })
 
+test('looking just above a nearby backrest does not select the chair', async () => {
+  await enterHall()
+  await walk('w', 3710)
+  await turnTo(100, 380)
+  const windows = await frame()
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(difference(windows, await frame()) < 0.1, 'the sightline clears the backrest')
+})
+
+test('a chair at the end of a row blocks sitting through it on the next seat', async () => {
+  await enterHall()
+  await turnTo(635)
+  await walk('d', 287)
+  await walk('s', 417)
+  await turnTo(1682, 590)
+  const alongRow = await frame()
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(difference(alongRow, await frame()) < 0.1, 'no shortcut through the end chair')
+})
+
 test('E needs a nearby chair in view and eases the Player into a seat by the windows', async () => {
   await enterHall()
   const distant = await frame()
@@ -421,13 +443,22 @@ test('E needs a nearby chair in view and eases the Player into a seat by the win
   assert.ok(difference(seated, await frame()) < 0.1, 'no drift')
 })
 
-test('switching Tracks and reopening the Playlist keep the Player seated', async () => {
-  await enterHall(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
-  await turnTo(635)
-  await walk('s', 1160)
-  await turnTo(1159, 650)
+async function sitBy(wall) {
+  if (wall === 'windows') {
+    await walk('w', 4000)
+    await turnTo(100, 650)
+  } else {
+    await turnTo(635)
+    await walk('s', 1160)
+    await turnTo(1159, 650)
+  }
   await page.keyboard.press('e')
   await advance(700)
+}
+
+test('switching Tracks and reopening the Playlist keep the Player seated', async () => {
+  await enterHall(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+  await sitBy('doors')
   await turnTo(930, 600)
   const seated = await frame()
   const duration = await page.locator('audio').evaluate(a => a.duration)
@@ -446,16 +477,7 @@ test('switching Tracks and reopening the Playlist keep the Player seated', async
 for (const wall of ['windows', 'doors']) {
   test(`stand by the ${wall} with E or a step, then walk without crossing the chairs`, async () => {
     await enterHall()
-    if (wall === 'windows') {
-      await walk('w', 4000)
-      await turnTo(100, 650)
-    } else {
-      await turnTo(635)
-      await walk('s', 1160)
-      await turnTo(1159, 650)
-    }
-    await page.keyboard.press('e')
-    await advance(700)
+    await sitBy(wall)
     const seated = await frame()
     await page.keyboard.press('e')
     await advance(200)

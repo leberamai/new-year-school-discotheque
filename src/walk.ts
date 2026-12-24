@@ -1,5 +1,5 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
-import { eyeHeight, hall, playerRadius } from './layout'
+import { chairClearance, eyeHeight, hall, playerRadius } from './layout'
 import { chairInView, sitDown, standUp } from './seating'
 
 const speed = 2.4
@@ -153,7 +153,7 @@ const { chairs, rearRiser } = hall
 const obstacles = [
   // The gaps between seats are too narrow to enter. Slide along one solid row.
   ...chairs.rows.map(({ x, firstZ, count }) => ({
-    x, halfWidth: chairs.depth / 2 + playerRadius,
+    x, halfWidth: chairClearance,
     start: firstZ - chairs.width / 2 - playerRadius,
     end: firstZ + (count - 1) * chairs.spacing + chairs.width / 2 + playerRadius,
   })),

@@ -48,3 +48,4 @@ export const hall = layout(hallScale)
 export const eyeHeight = 1.58
 export const seatedEyeHeight = 1.15
 export const playerRadius = 0.28
+export const chairClearance = hall.chairs.depth / 2 + playerRadius
