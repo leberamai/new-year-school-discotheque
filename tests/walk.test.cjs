@@ -39,18 +39,19 @@ after(async () => {
 })
 
 // Sample the displayed frame, including WebGL canvases with a discarded back buffer.
-async function frame() {
+async function frame(smoothing = 'low') {
   // Advancing the game clock doesn't wait for WebGL to finish drawing.
   await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').finish())
   const png = await page.screenshot()
-  return page.evaluate(async data => {
+  return page.evaluate(async ({ data, smoothing }) => {
     const image = new Image()
     image.src = 'data:image/png;base64,' + data
     await image.decode()
     const context = document.createElement('canvas').getContext('2d')
+    context.imageSmoothingQuality = smoothing
     context.drawImage(image, 0, 0, 80, 45)
     return Array.from(context.getImageData(0, 0, 80, 45).data)
-  }, png.toString('base64'))
+  }, { data: png.toString('base64'), smoothing })
 }
 
 test('the Assembly Hall renders in WebGL 2 at the project URL and after reload', async () => {
@@ -67,6 +68,16 @@ test('the Assembly Hall renders in WebGL 2 at the project URL and after reload',
 
 function difference(a, b) {
   return a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length
+}
+
+// Snow can change a few pixels by a lot, especially at the window. Require
+// at least two thirds of the RGB samples to match exactly at a fixed pose.
+function sameView(a, b) {
+  let unchanged = 0
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) unchanged++
+  }
+  return unchanged >= (a.length / 4) * 2 / 3
 }
 
 test('the entrance menu keeps the hall alive but locks walking until a Track is ready', async () => {
@@ -270,6 +281,28 @@ async function turnTo(x, y = 360) {
   await page.clock.fastForward(50)
 }
 
+test('snow keeps falling outside the windows when the Player stands still', async () => {
+  await enterHall()
+  await turnTo(635)
+  await walk('w', 1000)
+  await walk('a', 3800)
+  await turnTo(112, 380)
+  const first = await frame()
+  await advance(500)
+  const second = await frame()
+  let sky = 0, orange = 0, changing = 0
+  for (let i = 0; i < first.length; i += 4) {
+    const red = first[i], green = first[i + 1], blue = first[i + 2]
+    if (red > 180 && red > green && green > blue + 20) orange++
+    if (blue > red + 50) {
+      sky++
+      if (Math.abs(second[i] - red) > 6) changing++
+    }
+  }
+  assert.ok(sky > 600 && orange > 5, 'cold sky and warm street lamps')
+  assert.ok(changing > 40, 'snow moves across the sky without any input')
+})
+
 test('Esc during a walk releases the mouse and freezes only the Player until returning', async () => {
   await enterHall()
   await page.keyboard.press('b')
@@ -297,7 +330,7 @@ test('Esc during a walk releases the mouse and freezes only the Player until ret
   await resume.click()
   assert.ok(await page.locator('main').isHidden())
   const back = await frame()
-  assert.ok(difference(beforeMenu, back) < 0.1, 'same view on return')
+  assert.ok(sameView(beforeMenu, back), 'same view on return')
   await advance(500)
   assert.ok(difference(back, await frame()) < 1, 'no leftover momentum')
   assert.ok(difference(back, await walk('w', 700)) > 3, 'walking resumes')
@@ -305,26 +338,27 @@ test('Esc during a walk releases the mouse and freezes only the Player until ret
 
 test('walking builds speed, coasts briefly on release and comes to rest', async () => {
   await enterHall()
+  // Average fine curtain folds and floorboards when comparing short distances.
   await turnTo(635)
-  const entrance = await frame()
+  const entrance = await frame('high')
   await page.keyboard.down('a')
   await advance(100)
-  const starting = await frame()
+  const starting = await frame('high')
   await advance(300)
-  const moving = await frame()
+  const moving = await frame('high')
   await advance(100)
-  const released = await frame()
+  const released = await frame('high')
   await page.keyboard.up('a')
   await advance(100)
-  const slowing = await frame()
+  const slowing = await frame('high')
   await advance(400)
-  const stopped = await frame()
+  const stopped = await frame('high')
 
   const fullSpeedDifference = difference(moving, released)
   assert.ok(difference(entrance, starting) < fullSpeedDifference * 0.75, 'first 100 ms slower than full speed')
   assert.ok(difference(released, slowing) > difference(slowing, stopped), 'slows after release')
   await advance(300)
-  assert.ok(difference(stopped, await frame()) < 0.1, 'no drift')
+  assert.ok(sameView(stopped, await frame('high')), 'no drift')
 })
 
 test('holding Shift quickens the pace and releasing it restores walking speed', async () => {
@@ -356,11 +390,11 @@ test('B toggles head bob without changing walking distance or mouse look', async
   const bobbing = await sampleStep()
   await page.keyboard.press('KeyB')
   const steady = await sampleStep()
-  assert.ok(difference(bobbing.stopped, steady.stopped) < 0.1, 'same distance with bob disabled')
+  assert.ok(sameView(bobbing.stopped, steady.stopped), 'same distance with bob disabled')
   // At 500 ms the player has covered the same ground as a 400 ms walk plus braking.
   const reference = await walk('a', 400)
   assert.ok(difference(bobbing.moving, reference) > 0.3, 'camera bobs during a step')
-  assert.ok(difference(steady.moving, reference) < 0.1, 'camera stays level with bob disabled')
+  assert.ok(sameView(steady.moving, reference), 'camera stays level with bob disabled')
   await turnTo(100)
   assert.ok(difference(reference, await frame()) > 10, 'mouse still turns the camera')
 })
@@ -421,7 +455,7 @@ test('looking just above a nearby backrest does not select the chair', async () 
   const windows = await frame()
   await page.keyboard.press('e')
   await advance(700)
-  assert.ok(difference(windows, await frame()) < 0.1, 'the sightline clears the backrest')
+  assert.ok(sameView(windows, await frame()), 'the sightline clears the backrest')
 })
 
 test('a chair at the end of a row blocks sitting through it on the next seat', async () => {
@@ -433,7 +467,7 @@ test('a chair at the end of a row blocks sitting through it on the next seat', a
   const alongRow = await frame()
   await page.keyboard.press('e')
   await advance(700)
-  assert.ok(difference(alongRow, await frame()) < 0.1, 'no shortcut through the end chair')
+  assert.ok(sameView(alongRow, await frame()), 'no shortcut through the end chair')
 })
 
 test('E needs a nearby chair in view and eases the Player into a seat by the windows', async () => {
@@ -441,14 +475,14 @@ test('E needs a nearby chair in view and eases the Player into a seat by the win
   const distant = await frame()
   await page.keyboard.press('e')
   await advance(700)
-  assert.ok(difference(distant, await frame()) < 0.1, 'no seat across the hall')
+  assert.ok(sameView(distant, await frame()), 'no seat across the hall')
 
   await walk('w', 4000)
   await turnTo(100, 170)
   const lookingUp = await frame()
   await page.keyboard.press('e')
   await advance(700)
-  assert.ok(difference(lookingUp, await frame()) < 0.1, 'looking above the chairs')
+  assert.ok(sameView(lookingUp, await frame()), 'looking above the chairs')
 
   await turnTo(100, 650)
   const chair = await frame()
@@ -463,7 +497,7 @@ test('E needs a nearby chair in view and eases the Player into a seat by the win
   await turnTo(300, 650)
   assert.ok(difference(seated, await frame()) > 5, 'can look around while seated')
   await turnTo(100, 650)
-  assert.ok(difference(seated, await frame()) < 0.1, 'no drift')
+  assert.ok(sameView(seated, await frame()), 'no drift')
 })
 
 async function sitBy(wall) {
@@ -491,7 +525,7 @@ test('switching Tracks and reopening the Playlist keep the Player seated', async
   await page.keyboard.press('e')
   await page.getByRole('button', { name: 'Вернуться в зал' }).click()
   await advance(700)
-  assert.ok(difference(seated, await frame()) < 0.1, 'same seated view after switching and returning')
+  assert.ok(sameView(seated, await frame()), 'same seated view after switching and returning')
   await page.keyboard.press('e')
   await advance(700)
   assert.ok(difference(seated, await frame()) > 2, 'still able to stand up')
@@ -512,7 +546,7 @@ for (const wall of ['windows', 'doors']) {
     const edge = await frame()
     assert.ok(difference(almost, edge) > 0.5, 'can turn all the way to the side')
     await turnTo(origin + sign * 700, 650)
-    assert.ok(difference(edge, await frame()) < 0.1, 'cannot look behind the chair')
+    assert.ok(sameView(edge, await frame()), 'cannot look behind the chair')
     await turnTo(origin + sign * 176, 650)
     // The mouse travels in whole pixels, so 524 px overshoots the centre by about 0.07°.
     assert.ok(difference(straight, await frame()) < 2.5, 'a quarter turn returns to centre')
@@ -520,7 +554,7 @@ for (const wall of ['windows', 'doors']) {
     const opposite = await frame()
     assert.ok(difference(edge, opposite) > 5, 'can face the other side')
     await turnTo(origin - sign * 500, 650)
-    assert.ok(difference(opposite, await frame()) < 0.1, 'the other limit holds')
+    assert.ok(sameView(opposite, await frame()), 'the other limit holds')
     await page.keyboard.press('e')
     await advance(700)
     const standing = await frame()
@@ -545,10 +579,10 @@ for (const wall of ['windows', 'doors']) {
     await turnTo(wall === 'windows' ? 1147 : 112, 1000)
     await page.keyboard.press('e')
     await advance(700)
-    assert.ok(difference(seated, await frame()) < 0.1, 'same seat on the second visit')
+    assert.ok(sameView(seated, await frame()), 'same seat on the second visit')
     await page.keyboard.press('w')
     await advance(700)
-    assert.ok(difference(standing, await frame()) < 0.1, 'both ways up leave the same view')
+    assert.ok(sameView(standing, await frame()), 'both ways up leave the same view')
     assert.ok(difference(standing, await walk('w', 850)) > 3, 'free to walk into the hall')
   })
 }
@@ -642,7 +676,7 @@ for (const { pace, quick, speed, brakingMs } of [
       assert.ok(difference(start, middle) > 0.3, 'height changes after stopping')
       assert.ok(difference(middle, settled) > 1, 'height continues easing after 150 ms')
       await advance(300)
-      assert.ok(difference(settled, await frame()) < 0.1, 'the camera comes to rest')
+      assert.ok(sameView(settled, await frame()), 'the camera comes to rest')
       return settled
     }
 

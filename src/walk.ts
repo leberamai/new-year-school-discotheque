@@ -7,7 +7,7 @@ const quickSpeed = 3.6
 const acceleration = 12 // m/s²
 const sensitivity = 0.003
 
-export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, render: () => void, onMenu: () => void) {
+export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: () => void) {
   camera.rotation.reorder('YXZ')
   const keys = new Set<string>()
   const velocity = new Vector3()
@@ -57,7 +57,6 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     active = false
     updateHint()
     stopWalking()
-    cancelAnimationFrame(frame)
     if (document.pointerLockElement === canvas) document.exitPointerLock()
     onMenu()
   }
@@ -87,7 +86,6 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     turned = true
   })
 
-  let frame = 0
   let lastTime = 0
   let fromHeight = eyeHeight
   let targetHeight = eyeHeight
@@ -96,20 +94,20 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let phase = 0
   let bob = 0
   function update(time: number) {
+    if (!active) return false
     const seconds = MathUtils.clamp((time - lastTime) / 1000, 0, 0.1)
     lastTime = time
-    frame = requestAnimationFrame(update)
     if (seat || transition) {
+      const changed = !!transition || turned
       if (transition) {
         if (transition(seconds)) {
           transition = undefined
           if (seat) seatedYaw = camera.rotation.y
           updateHint()
         }
-        render()
-      } else if (turned) render()
+      }
       turned = false
-      return
+      return changed
     }
     const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
     const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
@@ -138,7 +136,8 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
         climbStarted = time
       }
     }
-    if (walking || turned || height !== targetHeight || bob !== 0) {
+    const changed = walking || turned || height !== targetHeight || bob !== 0
+    if (changed) {
       // Finish each rise before the next tier, even at a quick pace.
       const progress = MathUtils.smoothstep(time - climbStarted, 0, 300)
       height = MathUtils.lerp(fromHeight, targetHeight, progress)
@@ -150,17 +149,17 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       if (!offset && Math.abs(bob) < 0.0001) bob = 0
       camera.position.y = height + bob
       updateHint()
-      render()
     }
     turned = false
+    return changed
   }
-  return function resume() {
+  function resume() {
     active = true
     updateHint()
     lastTime = performance.now()
-    frame = requestAnimationFrame(update)
     void lockPointer()
   }
+  return { resume, update }
 }
 
 const { chairs, rearRiser } = hall

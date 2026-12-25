@@ -13,7 +13,7 @@ if (!context) {
 
 const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
-const garland = buildHall(scene)
+const { garland, snow } = buildHall(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
 camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
 camera.lookAt(0, 1.45, -2.55 * hallScale)
@@ -28,27 +28,24 @@ function resize() {
 
 window.addEventListener('resize', resize)
 resize()
-function render() {
-  renderer.render(scene, camera)
-}
 
-let lastFrame = 0
-function preview(time: number) {
-  if (time - lastFrame >= 50) {
-    lastFrame = time
-    garland.material.opacity = 0.72 + 0.28 * Math.cos(time / 420)
-    render()
-  }
-  previewFrame = requestAnimationFrame(preview)
-}
-let previewFrame = requestAnimationFrame(preview)
 const openMenu = showMenu(() => {
-  cancelAnimationFrame(previewFrame)
   garland.material.opacity = 1
-  render()
-  resumeWalk()
+  walk.resume()
+  renderer.render(scene, camera)
 })
-const resumeWalk = setupWalk(canvas, camera, render, () => {
-  previewFrame = requestAnimationFrame(preview)
-  openMenu()
-})
+const walk = setupWalk(canvas, camera, openMenu)
+const menu = document.querySelector('main')!
+
+// Keep snow moving in the menu and at rest. Follow camera input at full frame rate.
+let lastFrame = 0
+function animate(time: number) {
+  if (walk.update(time) || time - lastFrame >= 50) {
+    lastFrame = time
+    snow(time / 1000)
+    if (!menu.hidden) garland.material.opacity = 0.72 + 0.28 * Math.cos(time / 420)
+    renderer.render(scene, camera)
+  }
+  requestAnimationFrame(animate)
+}
+requestAnimationFrame(animate)
