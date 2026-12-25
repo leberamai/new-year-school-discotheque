@@ -642,7 +642,8 @@ test('each Rear Riser tier has usable seats beside the centre aisle facing the S
 
 test('the rear door is reachable along the side aisle but the handrail blocks a sideways climb', async () => {
   await enterHall()
-  await turnTo(635, 480)
+  // Keep the hall in view instead of sampling mostly dark floor on the CI renderer.
+  await turnTo(635, 400)
   const entrance = await frame()
   await walk('s', 4930)
   await turnTo(-28, 552)
@@ -650,7 +651,7 @@ test('the rear door is reachable along the side aisle but the handrail blocks a 
   await page.keyboard.press('e')
   await advance(700)
   assert.ok(sameView(acrossRail, await frame()), 'cannot sit through the handrail')
-  await turnTo(635, 480)
+  await turnTo(635, 400)
   const aisle = await walk('s', 1070)
   assert.ok(difference(entrance, aisle) > 8, 'walked past the chairs')
   const rail = await walk('a', 300)
