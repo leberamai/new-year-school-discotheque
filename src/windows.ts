@@ -34,7 +34,7 @@ export function addWindowWall(room: Group, box: Box, light: AddLight, plaster: n
   for (const [z, span] of bays) {
     pier(z - span / 2)
     edge = z + span / 2
-    if (z > model.stageFront) light(x + 0.84, 1.85, z, 0x639dff, 6, 8)
+    if (z > model.stageFront) light(x + 0.84, 1.85, z, 0x639dff, 4.8, 8)
     box(x - 0.02, sill, z, 0.36, 0.065, span + 0.16, frame)
     box(x - 0.11, 2.72, z, 0.08, 0.06, span, frame)
     box(x - 0.11, sill + 0.055, z, 0.08, 0.06, span, frame)

@@ -1,5 +1,5 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
-import { chairClearance, eyeHeight, hall, playerRadius } from './layout'
+import { chairClearance, eyeHeight, hall, playerRadius, type Seat } from './layout'
 import { lookForChair, sitDown, standUp } from './seating'
 
 const speed = 2.4
@@ -17,7 +17,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
 
   let active = false
   let bobEnabled = true
-  let seat: Vector3 | undefined
+  let seat: Seat | undefined
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
   const hint = document.querySelector<HTMLElement>('#chair-hint')!
@@ -103,6 +103,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
         if (transition(seconds)) {
           transition = undefined
           if (seat) seatedYaw = camera.rotation.y
+          else height = targetHeight = fromHeight = camera.position.y
           updateHint()
         }
       }
@@ -166,11 +167,19 @@ const { chairs, rearRiser } = hall
 // Expand each footprint by the player's radius so we only need to check the centre.
 const obstacles = [
   // The gaps between seats are too narrow to enter. Slide along one solid row.
-  ...chairs.rows.map(({ x, firstZ, count }) => ({
-    x, halfWidth: chairClearance,
-    start: firstZ - chairs.width / 2 - playerRadius,
-    end: firstZ + (count - 1) * chairs.spacing + chairs.width / 2 + playerRadius,
-  })),
+  ...chairs.rows.map(row => {
+    const first = row[0]
+    const last = row[row.length - 1]
+    const onRiser = first.yaw === 0
+    const edge = chairs.width / 2 + playerRadius
+    const endClearance = onRiser ? chairClearance : edge
+    return {
+      x: (first.x + last.x) / 2,
+      halfWidth: onRiser ? Math.abs(last.x - first.x) / 2 + edge : chairClearance,
+      start: first.z - endClearance,
+      end: last.z + endClearance,
+    }
+  }),
   ...rearRiser.railXs.map(x => ({
     x, halfWidth: rearRiser.railWidth / 2 + playerRadius,
     start: rearRiser.startZ - rearRiser.railWidth / 2 - playerRadius,

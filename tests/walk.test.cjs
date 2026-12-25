@@ -611,11 +611,47 @@ test('the New Year Tree blocks a direct approach and allows a diagonal step alon
   assert.ok(difference(edge, around) > 4, 'slid around the branches')
 })
 
+test('each Rear Riser tier has usable seats beside the centre aisle facing the Stage', async () => {
+  await enterHall()
+  await page.keyboard.press('b')
+  await turnTo(635)
+  await walk('a', 3100)
+  await walk('s', 4250)
+  await walk('d', 1088)
+  const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
+  let mouseX = 635, mouseY = 360
+  for (const [side, duration] of [[1, 712], [-1, 556], [1, 556]]) {
+    // Climb in the middle, then turn to the first cushion on this tier.
+    await walk('s', duration)
+    mouseX += side * 667
+    mouseY += 230
+    await turnTo(mouseX, mouseY)
+    assert.ok(await hint.isVisible(), 'seat reachable from the stairs')
+    await page.keyboard.press('e')
+    await advance(700)
+    assert.ok(await hint.isHidden())
+    const seated = await frame()
+    await page.keyboard.press('e')
+    await advance(700)
+    const upright = await frame()
+    assert.ok(difference(seated, upright) > 2, 'stands facing the hall')
+    assert.ok(sameView(upright, await walk('s', 300)), 'the row stops a backward step')
+    await walk(side === 1 ? 'a' : 'd', 454)
+  }
+})
+
 test('the rear door is reachable along the side aisle but the handrail blocks a sideways climb', async () => {
   await enterHall()
   await turnTo(635, 480)
   const entrance = await frame()
-  const aisle = await walk('s', 6000)
+  await walk('s', 4930)
+  await turnTo(-28, 552)
+  const acrossRail = await frame()
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(sameView(acrossRail, await frame()), 'cannot sit through the handrail')
+  await turnTo(635, 480)
+  const aisle = await walk('s', 1070)
   assert.ok(difference(entrance, aisle) > 8, 'walked past the chairs')
   const rail = await walk('a', 300)
   assert.ok(difference(aisle, rail) > 2, 'approached the rail')

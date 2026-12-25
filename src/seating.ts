@@ -1,60 +1,70 @@
 import { Box3, MathUtils, Ray, Vector3, type PerspectiveCamera } from 'three'
-import { chairClearance, eyeHeight, hall, seatedEyeHeight } from './layout'
+import { chairClearance, eyeHeight, hall, seatedEyeHeight, type Seat } from './layout'
 
-const { chairs } = hall
+const { chairs, rearRiser } = hall
+const halfDepth = chairs.depth / 2
+const halfWidth = chairs.width / 2
+const cushion = new Box3(
+  new Vector3(-halfWidth, chairs.seatHeight - 0.08, -halfDepth),
+  new Vector3(halfWidth, chairs.seatHeight, halfDepth),
+)
+const backrest = new Box3(
+  new Vector3(-0.84 * halfWidth, chairs.seatHeight + 0.06, halfDepth - 0.08),
+  new Vector3(0.84 * halfWidth, chairs.backHeight, halfDepth),
+)
+const up = new Vector3(0, 1, 0)
 
 export function lookForChair(camera: PerspectiveCamera) {
-  const gaze = new Ray(camera.position, camera.getWorldDirection(new Vector3()))
-  const bounds = new Box3()
+  const { x, z } = camera.position
+  const direction = camera.getWorldDirection(new Vector3())
+  const gaze = new Ray()
   const hit = new Vector3()
   let nearest = Infinity
-  let seat: Vector3 | undefined
-  for (const { x, firstZ, count } of chairs.rows) {
-    const dx = x - camera.position.x
-    if (Math.abs(dx) > 1.5) continue
-    // At the end of a row only the first chair on that side is reachable.
-    const besideRow = Math.abs(camera.position.x) > Math.abs(x) - chairClearance
-    const end = camera.position.z < firstZ ? 0 : count - 1
-    for (let i = 0; i < count; i++) {
-      if (besideRow && i !== end) continue
-      const z = firstZ + i * chairs.spacing
-      if (Math.hypot(dx, z - camera.position.z) > 1.5) continue
-      const halfDepth = chairs.depth / 2
-      const halfWidth = chairs.width / 2
-      bounds.min.set(x - halfDepth, chairs.seatHeight - 0.08, z - halfWidth)
-      bounds.max.set(x + halfDepth, chairs.seatHeight, z + halfWidth)
-      if (!gaze.intersectBox(bounds, hit)) {
-        const backX = x + Math.sign(x) * (halfDepth - 0.02)
-        bounds.min.set(backX - 0.05, chairs.seatHeight, z - halfWidth)
-        bounds.max.set(backX + 0.05, chairs.backHeight, z + halfWidth)
-        if (!gaze.intersectBox(bounds, hit)) continue
-      }
-      const distance = hit.distanceTo(camera.position)
+  let seat: Seat | undefined
+  for (const row of chairs.rows) {
+    const first = row[0]
+    const onRiser = first.yaw === 0
+    // The rail and the backs of the previous row block access from behind.
+    if (onRiser && (Math.abs(x) >= rearRiser.halfWidth || z > first.z)) continue
+    const besideRow = onRiser ? z > first.z - chairClearance : Math.abs(x) > Math.abs(first.x) - chairClearance
+    const end = onRiser || z < first.z ? first : row[row.length - 1]
+    for (const chair of row) {
+      if (besideRow && chair !== end) continue
+      if (Math.hypot(chair.x - x, chair.z - z) > 1.5) continue
+      // Cast in chair coordinates so every row uses the same padded surfaces.
+      gaze.origin.set(x - chair.x, camera.position.y - chair.y, z - chair.z).applyAxisAngle(up, -chair.yaw)
+      gaze.direction.copy(direction).applyAxisAngle(up, -chair.yaw)
+      if (!gaze.intersectBox(cushion, hit) && !gaze.intersectBox(backrest, hit)) continue
+      const distance = hit.distanceTo(gaze.origin)
       if (distance < nearest) {
         nearest = distance
-        seat = new Vector3(x, seatedEyeHeight, z)
+        seat = chair
       }
     }
   }
   return seat
 }
 
-export function standUp(camera: PerspectiveCamera, seat: Vector3) {
-  // The aisle in front of each row is clear. Stop at its walking collision boundary.
-  const x = seat.x - Math.sign(seat.x) * chairClearance
-  return changePose(camera, new Vector3(x, eyeHeight, seat.z), camera.rotation.y, camera.rotation.x)
+export function standUp(camera: PerspectiveCamera, seat: Seat) {
+  const target = new Vector3(seat.x, seat.y + eyeHeight, seat.z)
+  if (seat.yaw === 0) target.z -= chairClearance
+  else target.x -= Math.sign(seat.x) * chairClearance
+  return changePose(camera, target, camera.rotation.y, camera.rotation.x, seat)
 }
 
-export function sitDown(camera: PerspectiveCamera, seat: Vector3) {
-  return changePose(camera, seat, Math.sign(seat.x) * Math.PI / 2, 0)
+export function sitDown(camera: PerspectiveCamera, seat: Seat) {
+  const target = new Vector3(seat.x, seat.y + seatedEyeHeight, seat.z)
+  return changePose(camera, target, seat.yaw, 0, seat)
 }
 
-function changePose(camera: PerspectiveCamera, target: Vector3, targetYaw: number, targetPitch: number) {
+function changePose(camera: PerspectiveCamera, target: Vector3, targetYaw: number, targetPitch: number, seat: Seat) {
   const start = camera.position.clone()
   const { x: pitch, y: yaw } = camera.rotation
   const turn = targetYaw - yaw
   const shortestTurn = Math.atan2(Math.sin(turn), Math.cos(turn))
-  const approachAlongRow = Math.abs(start.z - target.z) > chairs.width / 2
+  const along = seat.yaw === 0 ? 'x' : 'z'
+  const across = seat.yaw === 0 ? 'z' : 'x'
+  const approachAlongRow = Math.abs(start[along] - target[along]) > halfWidth
   let elapsed = 0
   return (seconds: number) => {
     elapsed += seconds
@@ -62,8 +72,8 @@ function changePose(camera: PerspectiveCamera, target: Vector3, targetYaw: numbe
     camera.position.lerpVectors(start, target, progress)
     if (approachAlongRow) {
       // Line up in the aisle before moving sideways onto the cushion.
-      camera.position.z = MathUtils.lerp(start.z, target.z, MathUtils.smoothstep(elapsed, 0, 0.25))
-      camera.position.x = MathUtils.lerp(start.x, target.x, MathUtils.smoothstep(elapsed, 0.25, 0.55))
+      camera.position[along] = MathUtils.lerp(start[along], target[along], MathUtils.smoothstep(elapsed, 0, 0.25))
+      camera.position[across] = MathUtils.lerp(start[across], target[across], MathUtils.smoothstep(elapsed, 0.25, 0.55))
     }
     camera.rotation.y = yaw + shortestTurn * progress
     camera.rotation.x = MathUtils.lerp(pitch, targetPitch, progress)

@@ -2,11 +2,34 @@
 export const hallScale = 10 / 9
 const halfLength = 25 / 2 / hallScale
 
+export type Seat = { x: number, y: number, z: number, yaw: number }
+
 // The tree is at the origin. Facing the stage, +X is right and -Z is forward.
 function layout(scale: number) {
-  const tierDepth = 1.2
+  const tierDepth = 1.2 * scale
   const tiers = 3
+  const rise = 0.15 * scale
+  const startZ = halfLength * scale - tiers * tierDepth
   const riserHalfWidth = 3.6 * scale
+  const spacing = 0.55 * scale
+  const width = 0.46 * scale
+  const rows: Seat[][] = []
+  for (const [x, firstZ, count] of [[-4.97, -4, 17], [4.97, -1.25, 12]]) {
+    rows.push(Array.from({ length: count }, (_, i) => ({
+      x: x * scale, y: 0, z: firstZ * scale + i * spacing, yaw: Math.sign(x) * Math.PI / 2,
+    })))
+  }
+  // Two blocks facing the Stage, with room to walk in front of each row.
+  const innerSeat = 0.75 * scale + width / 2
+  for (let tier = 0; tier < tiers; tier++) {
+    const y = (tier + 1) * rise
+    const z = startZ + tier * tierDepth + 0.82 * scale
+    for (const side of [-1, 1]) {
+      rows.push(Array.from({ length: 5 }, (_, i) => ({
+        x: side * (innerSeat + i * spacing), y, z, yaw: 0,
+      })))
+    }
+  }
   return {
     halfWidth: 5.4 * scale,
     halfLength: halfLength * scale,
@@ -17,9 +40,7 @@ function layout(scale: number) {
     rearRiser: {
       halfWidth: riserHalfWidth,
       railXs: [-riserHalfWidth, riserHalfWidth],
-      startZ: (halfLength - tiers * tierDepth) * scale,
-      tierDepth: tierDepth * scale,
-      rise: 0.15 * scale,
+      startZ, tierDepth, rise,
       railHeight: 0.85 * scale,
       railWidth: 0.09 * scale,
       tiers,
@@ -28,14 +49,10 @@ function layout(scale: number) {
     entranceZ: -2.7 * scale,
     chairs: {
       depth: 0.4 * scale,
-      width: 0.46 * scale,
+      width,
       seatHeight: 0.45 * scale,
       backHeight: 0.93 * scale,
-      spacing: 0.55 * scale,
-      rows: [
-        { x: -4.97 * scale, firstZ: -4 * scale, count: 17 },
-        { x: 4.97 * scale, firstZ: -1.25 * scale, count: 12 },
-      ],
+      rows,
     },
   }
 }

@@ -19,7 +19,7 @@ async function start() {
   ])
   const scene = new Scene()
   buildHall(scene)
-  const { x, firstZ: z } = hall.chairs.rows[0]
+  const { x, z } = hall.chairs.rows[0][0]
   const fill = new SpotLight(0xffe1c9, 32, 7, 0.72, 0.8)
   fill.position.set(x + 3, 3.7, z - 1.4)
   fill.target.position.set(x + 0.8, 0.9, z + 0.45)

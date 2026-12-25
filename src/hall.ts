@@ -5,6 +5,7 @@ import {
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { hallScale, model } from './layout'
 import { boards, boardTextureSize, ceilingTiles, doorLeaf, edgeShade, glow, paint, woodenStep } from './surfaces'
+import { addChairs } from './chair'
 import { addWindowWall } from './windows'
 import { addStage } from './stage'
 import { addNewYearTree } from './tree'
@@ -39,12 +40,12 @@ export function buildHall(scene: Scene) {
     lamp.position.set(x, y, z)
     room.add(lamp)
   }
-  scene.add(new HemisphereLight(0xabbfff, 0xedb7a0, 0.36))
-  light(0, 1.45, -1.65, 0xff9740, 4, 6)
-  light(0, 1.4, 1.8, 0xffb248, 4, 6)
-  light(4, 2.1, -2, 0xffac78, 1.8, 6)
-  light(2.5, 1.7, 7, 0x819de7, 2, 8)
-  light(-1, 1.8, -6, 0xffb384, 1.4, 7)
+  scene.add(new HemisphereLight(0xabbfff, 0xedb7a0, 0.255))
+  light(0, 1.45, -1.65, 0xff9740, 3.15, 6)
+  light(0, 1.4, 1.8, 0xffb248, 3.15, 6)
+  light(4, 2.1, -2, 0xffac78, 1.35, 6)
+  light(2.5, 1.7, 7, 0x819de7, 1.65, 8)
+  light(-1, 1.8, -6, 0xffb384, 1.1, 7)
 
   const width = halfWidth * 2
   const length = halfLength * 2
@@ -95,23 +96,26 @@ export function buildHall(scene: Scene) {
   const leaf = new MeshPhongMaterial({ map: doorLeaf(), shininess: 22 })
   const brass = new MeshPhongMaterial({ color: 0xffca64, specular: 0xffdc9c, shininess: 24 })
   const knob = new SphereGeometry(0.034, 12, 8)
-  const exit = new MeshBasicMaterial({ map: paint(256, 64, ctx => {
-    ctx.fillStyle = '#163631'
-    ctx.fillRect(0, 0, 256, 64)
-    ctx.fillStyle = '#86a099'
+  const exit = new MeshBasicMaterial({ transparent: true, depthWrite: false, map: paint(512, 256, ctx => {
+    ctx.shadowColor = '#51ffb58c'
+    ctx.shadowBlur = 48
+    ctx.fillStyle = '#09503f'
+    ctx.fillRect(128, 96, 256, 64)
+    ctx.shadowBlur = 9
+    ctx.fillStyle = '#d0ffed'
     ctx.textAlign = 'center'
-    ctx.font = 'bold 50px Arial'
-    ctx.fillText('ВЫХОД', 128, 51)
+    ctx.font = 'bold 48px Arial'
+    ctx.fillText('ВЫХОД', 256, 145)
   }) })
   function door(x: number, z: number, span: number, wall: 'side' | 'rear') {
     function panel(offset: number, y: number, depth: number, w: number, h: number, color: number) {
       if (wall === 'rear') box(x + offset, y, z - depth, w, h, 0.04, color)
       else box(x - depth, y, z + offset, 0.04, h, w, color)
     }
-    const sign = new Mesh(new PlaneGeometry(0.38, 0.095), exit)
+    const sign = new Mesh(new PlaneGeometry(0.76, 0.38), exit)
     sign.rotation.y = wall === 'side' ? -Math.PI / 2 : Math.PI
     sign.position.set(x, 2.45, z)
-    sign.translateZ(0.02)
+    sign.translateZ(0.023)
     room.add(sign)
     panel(0, 3.05, 0.001, 0.014, 1.1, 0xc4aba2)
     panel(0, 1.08, 0.025, span + 0.14, 2.16, trim)
@@ -135,34 +139,16 @@ export function buildHall(scene: Scene) {
   const updateSnow = addWindowWall(room, box, light, plaster)
   addStage(room, box, varnish, shadow)
 
-  const { chairs } = model
-  const seatCount = chairs.rows.reduce((total, row) => total + row.count, 0)
-  const metal = 0x171721
-  const fabric = 0x373544
-  // Two nested ovals per chair give the padded backs a narrow dark rim.
-  const backs = new InstancedMesh(new SphereGeometry(1, 20, 16),
-    new MeshPhongMaterial({ shininess: 36 }), seatCount * 2)
-  let index = 0
-  for (const { x, firstZ, count } of chairs.rows) {
-    const backX = x + Math.sign(x) * (chairs.depth / 2 - 0.02)
-    const frontX = x - Math.sign(x) * (chairs.depth / 2 - 0.06)
-    for (let i = 0; i < count; i++) {
-      const z = firstZ + i * chairs.spacing
-      shadow(x, 0, z, 1.45, 1.65)
-      box(x, chairs.seatHeight - 0.035, z, chairs.depth, 0.07, chairs.width, fabric)
-      for (const side of [-1, 1]) {
-        const legZ = z + side * (chairs.width / 2 - 0.045)
-        box(frontX, 0.2, legZ, 0.026, 0.4, 0.026, metal)
-        box(backX, 0.33, legZ, 0.026, 0.66, 0.026, metal)
-      }
-      for (const inset of [0, 0.02]) {
-        backs.setMatrixAt(index, new Matrix4().makeScale(0.023 + inset, 0.215 - inset, chairs.width / 2 - inset)
-          .setPosition(backX, chairs.backHeight - 0.215, z))
-        backs.setColorAt(index++, new Color(inset ? fabric : metal))
-      }
+  const transforms = model.chairs.rows.flat().map(({ x, y, z, yaw }) => {
+    // Keep the shadow on the tread and inside the handrails.
+    if (yaw === 0) shadow(x, y, z - 0.065, 1.25, 0.88)
+    else shadow(x, y, z, 1.45, 1.65)
+    for (const dx of [-0.18, 0.18]) {
+      for (const dz of [-0.18, 0.18]) shadow(x + dx, y, z + dz, 0.18, 0.18)
     }
-  }
-  room.add(backs)
+    return new Matrix4().makeRotationY(yaw).setPosition(x, y, z)
+  })
+  addChairs(room, transforms)
 
   const { tiers, rise, tierDepth, startZ, railHeight, railWidth } = rearRiser
   for (let i = 0; i < tiers; i++) {
