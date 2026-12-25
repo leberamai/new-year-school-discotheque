@@ -13,6 +13,8 @@ export function paint(width: number, height: number, draw: (ctx: CanvasRendering
   return texture
 }
 
+export const boardTextureSize = { width: 1.8, length: 3.6 }
+
 export function boards() {
   return paint(512, 1024, ctx => {
     for (let i = 0; i < 16; i++) {
@@ -48,7 +50,7 @@ export function woodenStep(width: number, height: number, depth: number, index: 
   for (let j = 0; j < position.count; j++) {
     const across = normal.getY(j) ? position.getZ(j) : position.getY(j)
     const along = normal.getX(j) ? position.getZ(j) : position.getX(j)
-    uv.setXY(j, across / 1.8 + index / 3, along / 3.6)
+    uv.setXY(j, across / boardTextureSize.width + index / 3, along / boardTextureSize.length)
   }
   return block
 }

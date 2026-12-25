@@ -1,14 +1,14 @@
 import {
   BufferGeometry, Float32BufferAttribute, type Group, Mesh, MeshBasicMaterial, PlaneGeometry,
-  PointLight, Points, PointsMaterial,
+  Points, PointsMaterial,
 } from 'three'
-import type { Box } from './hall'
-import { hallScale, model } from './layout'
+import type { AddLight, Box } from './hall'
+import { model } from './layout'
 import { paint } from './surfaces'
 
 const { halfWidth, halfLength, ceiling } = model
 
-export function addWindowWall(room: Group, box: Box, plaster: number) {
+export function addWindowWall(room: Group, box: Box, light: AddLight, plaster: number) {
   const x = -halfWidth
   const sill = 0.82
   const top = 3.32
@@ -34,11 +34,7 @@ export function addWindowWall(room: Group, box: Box, plaster: number) {
   for (const [z, span] of bays) {
     pier(z - span / 2)
     edge = z + span / 2
-    if (z > model.stageFront) {
-      const light = new PointLight(0x639dff, 6 * hallScale ** 2, 8 * hallScale)
-      light.position.set(x + 0.84, 1.85, z)
-      room.add(light)
-    }
+    if (z > model.stageFront) light(x + 0.84, 1.85, z, 0x639dff, 6, 8)
     box(x - 0.02, sill, z, 0.36, 0.065, span + 0.16, frame)
     box(x - 0.11, 2.72, z, 0.08, 0.06, span, frame)
     box(x - 0.11, sill + 0.055, z, 0.08, 0.06, span, frame)
@@ -119,9 +115,12 @@ function addSnowfall(room: Group) {
     ctx.fillStyle = blur
     ctx.fillRect(-16, -16, 32, 32)
   })
+  const snowTop = 6
+  const fallHeight = 10
   const flakes = new Float32BufferAttribute(new Float32Array(28000 * 3), 3)
   for (let i = 0; i < flakes.count; i++) {
-    flakes.setXYZ(i, -halfWidth - 0.32 - Math.random() * 6, 6 - Math.random() * 10, Math.random() * 36 - 18)
+    const y = snowTop - Math.random() * fallHeight
+    flakes.setXYZ(i, -halfWidth - 0.32 - Math.random() * 6, y, Math.random() * 36 - 18)
   }
   const field = new BufferGeometry()
   field.setAttribute('position', flakes)
@@ -134,7 +133,7 @@ function addSnowfall(room: Group) {
   return (seconds: number) => {
     for (let i = 0; i < flakes.count; i++) {
       const fall = seconds * (0.7 + (i % 17) * 0.045)
-      flakes.setY(i, 6 - (6 - start[i * 3 + 1] + fall) % 10)
+      flakes.setY(i, snowTop - (snowTop - start[i * 3 + 1] + fall) % fallHeight)
       flakes.setZ(i, start[i * 3 + 2] + Math.sin(fall + i) * 0.32)
     }
     flakes.needsUpdate = true

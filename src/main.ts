@@ -13,7 +13,7 @@ if (!context) {
 
 const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
-const { garland, snow } = buildHall(scene)
+const { garland, updateSnow } = buildHall(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
 camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
 camera.lookAt(0, 1.45, -2.55 * hallScale)
@@ -42,7 +42,7 @@ let lastFrame = 0
 function animate(time: number) {
   if (walk.update(time) || time - lastFrame >= 50) {
     lastFrame = time
-    snow(time / 1000)
+    updateSnow(time / 1000)
     if (!menu.hidden) garland.material.opacity = 0.72 + 0.28 * Math.cos(time / 420)
     renderer.render(scene, camera)
   }

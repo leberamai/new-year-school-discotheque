@@ -4,13 +4,14 @@ import {
 } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { hallScale, model } from './layout'
-import { boards, ceilingTiles, doorLeaf, edgeShade, glow, paint, woodenStep } from './surfaces'
+import { boards, boardTextureSize, ceilingTiles, doorLeaf, edgeShade, glow, paint, woodenStep } from './surfaces'
 import { addWindowWall } from './windows'
 import { addStage } from './stage'
 import { addNewYearTree } from './tree'
 
 export type Box = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void
 export type Shadow = (x: number, y: number, z: number, w: number, d: number) => void
+export type AddLight = (x: number, y: number, z: number, color: number, power: number, range: number) => void
 
 const wood = 0xa85e38
 const trim = 0x6b3525
@@ -24,7 +25,7 @@ export function buildHall(scene: Scene) {
   scene.add(room)
   // Repeated solid blocks share one geometry, material and draw call.
   const blocks: { transform: Matrix4, color: Color }[] = []
-  function box(x: number, y: number, z: number, w: number, h: number, d: number, color: number) {
+  const box: Box = (x, y, z, w, h, d, color) => {
     blocks.push({ transform: new Matrix4().makeScale(w, h, d).setPosition(x, y, z), color: new Color(color) })
   }
   const contacts: Matrix4[] = []
@@ -32,7 +33,7 @@ export function buildHall(scene: Scene) {
     contacts.push(new Matrix4().makeScale(w, 1, d).setPosition(x, y + 0.004, z))
   }
 
-  function light(x: number, y: number, z: number, color: number, power: number, range: number) {
+  const light: AddLight = (x, y, z, color, power, range) => {
     // Point light intensity falls with the square of the distance.
     const lamp = new PointLight(color, power * hallScale ** 2, range * hallScale)
     lamp.position.set(x, y, z)
@@ -62,7 +63,7 @@ export function buildHall(scene: Scene) {
   const timber = boards()
   const varnish = new MeshPhongMaterial({ map: timber, specular: 0x654633, shininess: 26 })
   const grain = timber.clone()
-  grain.repeat.set(width / 1.8, length / 3.6)
+  grain.repeat.set(width / boardTextureSize.width, length / boardTextureSize.length)
   const parquet = new Mesh(new PlaneGeometry(width, length), new MeshPhongMaterial({
     map: grain, bumpMap: grain, bumpScale: 0.04, aoMap: shade,
     transparent: true, opacity: 0.78, shininess: 22, specular: 0x664c3a,
@@ -131,7 +132,7 @@ export function buildHall(scene: Scene) {
   const rearDoorX = (halfWidth + rearRiser.halfWidth) / 2
   for (const side of [-1, 1]) door(side * rearDoorX, halfLength, 1.4, 'rear')
 
-  const snow = addWindowWall(room, box, plaster)
+  const updateSnow = addWindowWall(room, box, light, plaster)
   addStage(room, box, varnish, shadow)
 
   const { chairs } = model
@@ -198,5 +199,5 @@ export function buildHall(scene: Scene) {
   contacts.forEach((matrix, i) => shadows.setMatrixAt(i, matrix))
   shadows.renderOrder = 2
   room.add(shadows)
-  return { garland: addNewYearTree(room), snow }
+  return { garland: addNewYearTree(room), updateSnow }
 }
