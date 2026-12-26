@@ -38,20 +38,22 @@ after(async () => {
   await server?.close()
 })
 
+const sampleSize = { width: 80, height: 45 }
+
 // Sample the displayed frame, including WebGL canvases with a discarded back buffer.
 async function frame(smoothing = 'low') {
   // Advancing the game clock doesn't wait for WebGL to finish drawing.
   await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').finish())
   const png = await page.screenshot()
-  return page.evaluate(async ({ data, smoothing }) => {
+  return page.evaluate(async ({ data, smoothing, width, height }) => {
     const image = new Image()
     image.src = 'data:image/png;base64,' + data
     await image.decode()
     const context = document.createElement('canvas').getContext('2d')
     context.imageSmoothingQuality = smoothing
-    context.drawImage(image, 0, 0, 80, 45)
-    return Array.from(context.getImageData(0, 0, 80, 45).data)
-  }, { data: png.toString('base64'), smoothing })
+    context.drawImage(image, 0, 0, width, height)
+    return Array.from(context.getImageData(0, 0, width, height).data)
+  }, { data: png.toString('base64'), smoothing, ...sampleSize })
 }
 
 test('the Assembly Hall renders in WebGL 2 at the project URL and after reload', async () => {
@@ -610,7 +612,7 @@ test('the New Year Tree twinkles and casts changing warm light onto the Dance Fl
   let bulbs = 0, floor = 0
   for (let y = 10; y < 42; y++) {
     for (let x = 11; x < 24; x++) {
-      const i = (y * 80 + x) * 4
+      const i = (y * sampleSize.width + x) * 4
       const bright = [first, middle, later].reduce((a, b) => a[i] > b[i] ? a : b)
       const change = bright[i] - Math.min(first[i], middle[i], later[i])
       if (bright[i] < bright[i + 2] + 40) continue

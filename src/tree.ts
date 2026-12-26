@@ -10,6 +10,13 @@ import { glow, paint } from './surfaces'
 
 const turn = 2 * Math.PI
 
+function coloredGeometry(positions: number[], colors: number[]) {
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  return geometry
+}
+
 function onTree(angle: number, y: number, offset = 0) {
   const r = Math.min(model.treeRadius - 0.02, branchRadius(y) + offset)
   return new Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r)
@@ -47,15 +54,15 @@ function silver() {
 
 function addOrnaments(room: Group, matcap: Texture) {
   const palette = [0xff243a, 0xffba36, 0xfff0cf, 0xee3059, 0x54abf0, 0xff942a].map(hex => new Color(hex))
-  const sizes = [16, 14, 12, 10, 8, 6, 4]
+  const ornamentsPerRow = [16, 14, 12, 10, 8, 6, 4]
   const hangers: Vector3[] = []
-  const total = sizes.reduce((sum, n) => sum + n)
+  const total = ornamentsPerRow.reduce((sum, n) => sum + n)
   const glass = new InstancedMesh(new SphereGeometry(1, 20, 14), new MeshMatcapMaterial({ matcap }), total)
   const brass = new MeshMatcapMaterial({ matcap, color: 0xffc860 })
   const caps = new InstancedMesh(new CylinderGeometry(0.014, 0.018, 0.023, 9), brass, total)
   const threads = new InstancedMesh(new CylinderGeometry(0.002, 0.002, 0.105, 4), brass, total)
   let index = 0
-  sizes.forEach((count, row) => {
+  ornamentsPerRow.forEach((count, row) => {
     for (let i = 0; i < count; i++) {
       const angle = row * 2.39 + turn * (i + 0.1 * Math.sin(index * 12)) / count
       const y = 0.41 + row * 0.37 + 0.07 * Math.sin(i * 5 + row)
@@ -120,9 +127,7 @@ function addTinsel(room: Group, matcap: Texture) {
       strip(p.add(d), 0.006, angle + 1.57 + Math.sin(i), tint, false)
     }
   })
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  const geometry = coloredGeometry(vertices, colors)
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   room.add(new Mesh(geometry, new MeshMatcapMaterial({ matcap, side: DoubleSide, vertexColors: true })))
@@ -140,9 +145,7 @@ function addStar(room: Group) {
       colors.push(1, 0.78, 0.12, ...new Color(i % 2 ? 0xa40e03 : 0xff6309).toArray(), 0.67, 0.018, 0)
     })
   }
-  const star = new BufferGeometry()
-  star.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  star.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  const star = coloredGeometry(positions, colors)
   const topper = new Mesh(star, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }))
   topper.position.y = 3.18
   topper.rotation.y = -Math.PI / 4
@@ -179,9 +182,7 @@ function addGarland(room: Group) {
   room.add(bulbs)
   const halo = glow()
   const strings = circuits.map(({ lights, colors }) => {
-    const glows = new BufferGeometry()
-    glows.setAttribute('position', new Float32BufferAttribute(lights, 3))
-    glows.setAttribute('color', new Float32BufferAttribute(colors, 3))
+    const glows = coloredGeometry(lights, colors)
     const garland = new Points(glows, new PointsMaterial({
       size: 0.38 * hallScale, map: halo, transparent: true, blending: AdditiveBlending,
       depthWrite: false, vertexColors: true,
@@ -194,12 +195,13 @@ function addGarland(room: Group) {
   warm.position.set(0.96, 0.52, -0.63)
   gold.position.set(-0.96, 0.52, 0.63)
   room.add(warm, gold)
+  const floorLights = [warm, gold]
   return (seconds: number) => {
     strings.forEach((string, i) => {
       string.opacity = 0.63 + 0.37 * Math.cos(3.2 * seconds + i * turn / strings.length)
+      const light = floorLights[i]
+      if (light) light.intensity = (0.24 + 0.85 * string.opacity) * hallScale ** 2
     })
-    warm.intensity = (0.24 + 0.85 * strings[0].opacity) * hallScale ** 2
-    gold.intensity = (0.24 + 0.85 * strings[1].opacity) * hallScale ** 2
   }
 }
 
