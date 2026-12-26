@@ -6,15 +6,17 @@ import { Reflector } from 'three/addons/objects/Reflector.js'
 import { hallScale, model } from './layout'
 import { boards, boardTextureSize, ceilingTiles, doorLeaf, edgeShade, glow, paint, woodenStep } from './surfaces'
 import { addChairs } from './chair'
+import { addDiscoLights } from './disco'
 import { addWindowWall } from './windows'
 import { addStage } from './stage'
+import { addFurniture, veneer } from './furniture'
+import { addSpeakers } from './speakers'
 import { addNewYearTree } from './tree'
 
 export type Box = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void
 export type Shadow = (x: number, y: number, z: number, w: number, d: number) => void
 export type AddLight = (x: number, y: number, z: number, color: number, power: number, range: number) => void
 
-const wood = 0xa85e38
 const trim = 0x6b3525
 const plaster = 0xe4bfb4
 
@@ -137,9 +139,12 @@ export function buildHall(scene: Scene) {
   for (const side of [-1, 1]) door(side * rearDoorX, halfLength, 1.4, 'rear')
 
   const updateSnow = addWindowWall(room, box, light, plaster)
-  addStage(room, box, varnish, shadow)
+  addStage(room, box, varnish)
+  const wood = veneer()
+  addFurniture(room, box, shadow, wood)
+  addSpeakers(room, box, shadow, wood)
 
-  const transforms = model.chairs.rows.flat().map(({ x, y, z, yaw }) => {
+  const transforms = [...model.chairs.rows.flat(), model.operatorSeat].map(({ x, y, z, yaw }) => {
     // Keep the shadow on the tread and inside the handrails.
     if (yaw === 0) shadow(x, y, z - 0.065, 1.25, 0.88)
     else shadow(x, y, z, 1.45, 1.65)
@@ -150,7 +155,7 @@ export function buildHall(scene: Scene) {
   })
   addChairs(room, transforms)
 
-  const { tiers, rise, tierDepth, startZ, railHeight, railWidth } = rearRiser
+  const { tiers, rise, tierDepth, startZ } = rearRiser
   for (let i = 0; i < tiers; i++) {
     const h = (i + 1) * rise
     const front = startZ + i * tierDepth
@@ -159,20 +164,6 @@ export function buildHall(scene: Scene) {
     room.add(tier)
     box(0, h - 0.016, front, rearRiser.halfWidth * 2, 0.032, 0.04, 0xe09a58)
   }
-  const slope = -Math.atan2(rise, tierDepth)
-  const railLength = tiers * Math.hypot(rise, tierDepth)
-  for (const x of rearRiser.railXs) {
-    for (let i = 0; i <= tiers; i++) {
-      const z = startZ + i * tierDepth
-      const top = railHeight + (i + 0.5) * rise
-      box(x, top / 2, z, railWidth, top, railWidth, wood)
-    }
-    const transform = new Matrix4().makeRotationX(slope)
-      .multiply(new Matrix4().makeScale(railWidth, 0.07, railLength))
-      .setPosition(x, railHeight + (tiers + 1) * rise / 2, (startZ + halfLength) / 2)
-    blocks.push({ transform, color: new Color(0xe09a58) })
-  }
-
   const solids = new InstancedMesh(new BoxGeometry(), new MeshPhongMaterial(), blocks.length)
   blocks.forEach(({ transform, color }, i) => {
     solids.setMatrixAt(i, transform)
@@ -185,5 +176,5 @@ export function buildHall(scene: Scene) {
   contacts.forEach((matrix, i) => shadows.setMatrixAt(i, matrix))
   shadows.renderOrder = 2
   room.add(shadows)
-  return { garland: addNewYearTree(room), updateSnow }
+  return { garland: addNewYearTree(room), updateSnow, updateLights: addDiscoLights(room) }
 }

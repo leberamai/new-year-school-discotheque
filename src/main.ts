@@ -13,7 +13,7 @@ if (!context) {
 
 const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
-const { garland, updateSnow } = buildHall(scene)
+const { garland, updateSnow, updateLights } = buildHall(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
 camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
 camera.lookAt(0, 1.45, -2.55 * hallScale)
@@ -27,7 +27,24 @@ function resize() {
 }
 
 window.addEventListener('resize', resize)
+updateLights(0, 0)
 resize()
+
+// Tap the existing player once. Track changes reuse the same audio element.
+const audio = document.querySelector('audio')!
+const bins = new Uint8Array(16)
+let analyser: AnalyserNode | undefined
+audio.addEventListener('playing', async () => {
+  if (!window.AudioContext) return
+  const context = new AudioContext()
+  await context.resume()
+  const source = context.createMediaElementSource(audio)
+  source.connect(context.destination)
+  analyser = context.createAnalyser()
+  analyser.fftSize = 2048
+  analyser.smoothingTimeConstant = 0.72
+  source.connect(analyser)
+}, { once: true })
 
 const openMenu = showMenu(() => {
   garland.material.opacity = 1
@@ -37,10 +54,15 @@ const openMenu = showMenu(() => {
 const walk = setupWalk(canvas, camera, openMenu)
 const menu = document.querySelector('main')!
 
-// Keep snow moving in the menu and at rest. Follow camera input at full frame rate.
+// Keep the room moving at rest. Follow camera input at full frame rate.
 let lastFrame = 0
+let level = 0
 function animate(time: number) {
   if (walk.update(time) || time - lastFrame >= 50) {
+    analyser?.getByteFrequencyData(bins)
+    const bass = bins.reduce((sum, value) => sum + value, 0) / (255 * bins.length)
+    level += (bass - level) * (1 - Math.exp((lastFrame - time) / 125))
+    updateLights(time / 1000, level)
     lastFrame = time
     updateSnow(time / 1000)
     if (!menu.hidden) garland.material.opacity = 0.72 + 0.28 * Math.cos(time / 420)

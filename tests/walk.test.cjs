@@ -70,12 +70,12 @@ function difference(a, b) {
   return a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length
 }
 
-// Snow can change a few pixels by a lot, especially at the window. Require
-// at least two thirds of the RGB samples to match exactly at a fixed pose.
+// Snow and rotating light spots can change a few pixels by a lot. Require
+// two thirds of the samples to match within one RGB level after downsampling.
 function sameView(a, b) {
   let unchanged = 0
   for (let i = 0; i < a.length; i += 4) {
-    if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) unchanged++
+    if (Math.abs(a[i] - b[i]) <= 1 && Math.abs(a[i + 1] - b[i + 1]) <= 1 && Math.abs(a[i + 2] - b[i + 2]) <= 1) unchanged++
   }
   return unchanged >= (a.length / 4) * 2 / 3
 }
@@ -89,8 +89,8 @@ test('the entrance menu keeps the hall alive but locks walking until a Track is 
   await hold('w', 800)
   await page.mouse.click(100, 360)
   assert.equal(await page.evaluate(() => document.pointerLockElement), null)
-  const change = difference(entrance, await frame())
-  assert.ok(change > 0 && change < 1, 'the lights change without moving the camera')
+  const later = await frame()
+  assert.ok(difference(entrance, later) > 0 && sameView(entrance, later), 'the lights change without moving the camera')
 })
 
 const invalid = { name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('not audio') }
@@ -332,7 +332,7 @@ test('Esc during a walk releases the mouse and freezes only the Player until ret
   const back = await frame()
   assert.ok(sameView(beforeMenu, back), 'same view on return')
   await advance(500)
-  assert.ok(difference(back, await frame()) < 1, 'no leftover momentum')
+  assert.ok(sameView(back, await frame()), 'no leftover momentum')
   assert.ok(difference(back, await walk('w', 700)) > 3, 'walking resumes')
 })
 
@@ -372,7 +372,7 @@ test('holding Shift quickens the pace and releasing it restores walking speed', 
   await advance(500)
   // Two seconds of walking and one of quick steps cover 3.5 seconds of walking.
   const back = await walk('s', 3500)
-  assert.ok(difference(entrance, back) < 1, 'back at the entrance')
+  assert.ok(sameView(entrance, back), 'back at the entrance')
 })
 
 test('B toggles head bob without changing walking distance or mouse look', async () => {
@@ -573,7 +573,7 @@ for (const wall of ['windows', 'doors']) {
     const standing = await frame()
     assert.ok(difference(seated, rising) > 0.5, 'starts rising')
     assert.ok(difference(rising, standing) > 1, 'finishes standing up')
-    assert.ok(difference(standing, await walk('s', 450)) < 1, 'chair stops a backward step')
+    assert.ok(sameView(standing, await walk('s', 450)), 'chair stops a backward step')
 
     // Turn back to the same seat, then stand with a short tap of W.
     await turnTo(wall === 'windows' ? 1147 : 112, 1000)
@@ -593,7 +593,7 @@ test('the chair row stops a sideways step before the wall but leaves the entranc
   await walk('s', 1600)
   // From x = 4.83 the chairs stop us at 5.02 m. The wall is another 70 cm away.
   const chairs = await walk('d', 150)
-  assert.ok(difference(chairs, await walk('d', 250)) < 1, 'stopped at the chairs')
+  assert.ok(sameView(chairs, await walk('d', 250)), 'stopped at the chairs')
   const along = await walk('w', 1600)
   assert.ok(difference(chairs, along) > 5, 'walked along the row')
   assert.ok(difference(along, await walk('d', 300)) > 3, 'reached the entrance door')
@@ -604,7 +604,7 @@ test('the New Year Tree blocks a direct approach and allows a diagonal step alon
   await turnTo(635, 460)
   await walk('a', 2015)
   const edge = await walk('s', 700)
-  assert.ok(difference(edge, await walk('s', 400)) < 1, 'stopped at the tree')
+  assert.ok(sameView(edge, await walk('s', 400)), 'stopped at the tree')
   await page.keyboard.down('s')
   const around = await walk('a', 600)
   await page.keyboard.up('s')
@@ -620,11 +620,26 @@ test('each Rear Riser tier has usable seats beside the centre aisle facing the S
   await walk('d', 1088)
   const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
   let mouseX = 635, mouseY = 360
-  for (const [side, duration] of [[1, 712], [-1, 556], [1, 556]]) {
+  const steps = [{ side: 1, duration: 652 }, { side: -1, duration: 556 }, { side: 1, duration: 650, atDesk: true }]
+  for (const { side, duration, atDesk } of steps) {
     // Climb in the middle, then turn to the first cushion on this tier.
     await walk('s', duration)
-    mouseX += side * 667
-    mouseY += 230
+    if (atDesk) {
+      mouseX += 1047
+      mouseY += 245
+      await turnTo(mouseX, mouseY)
+      assert.ok(await hint.isHidden(), 'operator chair is reserved')
+      const desk = await frame()
+      await page.keyboard.press('e')
+      await advance(700)
+      // The music changes the light across the whole tabletop even at a fixed pose.
+      assert.ok(difference(desk, await frame()) < 3, 'E leaves the player standing')
+      assert.ok(difference(desk, await walk('w', 350)) < 3, 'cannot walk through the desk')
+      await walk('a', 454)
+    } else {
+      mouseX += side * 667
+      mouseY += 230
+    }
     await turnTo(mouseX, mouseY)
     assert.ok(await hint.isVisible(), 'seat reachable from the stairs')
     await page.keyboard.press('e')
@@ -656,7 +671,7 @@ test('the rear door is reachable along the side aisle but the handrail blocks a 
   assert.ok(difference(entrance, aisle) > 8, 'walked past the chairs')
   const rail = await walk('a', 300)
   assert.ok(difference(aisle, rail) > 2, 'approached the rail')
-  assert.ok(difference(rail, await walk('a', 400)) < 1, 'stopped beside the Rear Riser')
+  assert.ok(sameView(rail, await walk('a', 400)), 'stopped beside the Rear Riser')
   assert.ok(difference(rail, await walk('s', 400)) > 2, 'continued along the rail')
 })
 
@@ -686,7 +701,7 @@ test('quick steps cannot cross a handrail even at ten frames per second', async 
   await page.keyboard.up('a')
   await page.keyboard.up('ShiftRight')
   await advance(500)
-  assert.ok(difference(besideRail, await frame()) < 1, 'still in the side aisle')
+  assert.ok(sameView(besideRail, await frame()), 'still in the side aisle')
 })
 
 for (const { pace, quick, speed, brakingMs } of [
@@ -722,9 +737,10 @@ for (const { pace, quick, speed, brakingMs } of [
     await walk('s', duration(10.2))
     await walk('d', duration(3))
     const firstStep = await crossEdge('s', 1.32)
-    const top = await walk('s', duration(2.88))
+    // Stop on the last tier just in front of the operator's desk.
+    const top = await walk('s', duration(2.68))
     assert.ok(difference(firstStep, top) > 4, 'reached the top tier')
-    await crossEdge('w', 2.92)
+    await crossEdge('w', 2.72)
     await walk('w', duration(1.28))
     await walk('d', duration(3))
     await walk('w', duration(10.2))

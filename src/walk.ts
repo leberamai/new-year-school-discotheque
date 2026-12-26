@@ -163,9 +163,13 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   return { resume, update }
 }
 
-const { chairs, rearRiser } = hall
+const { chairs, rearRiser, desk } = hall
 // Expand each footprint by the player's radius so we only need to check the centre.
 const obstacles = [
+  {
+    x: desk.x, halfWidth: desk.width / 2 + playerRadius,
+    start: desk.z - desk.depth / 2 - playerRadius, end: hall.halfLength,
+  },
   // The gaps between seats are too narrow to enter. Slide along one solid row.
   ...chairs.rows.map(row => {
     const first = row[0]

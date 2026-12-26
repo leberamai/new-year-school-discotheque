@@ -10,6 +10,11 @@ function layout(scale: number) {
   const tiers = 3
   const rise = 0.15 * scale
   const startZ = halfLength * scale - tiers * tierDepth
+  const stageFront = (3.6 - halfLength) * scale
+  const desk = {
+    x: 0, y: tiers * rise, z: (halfLength - 0.63) * scale,
+    width: 1.2 * scale, depth: 0.5 * scale, height: 0.75 * scale,
+  }
   const riserHalfWidth = 3.6 * scale
   const spacing = 0.55 * scale
   const width = 0.46 * scale
@@ -23,7 +28,9 @@ function layout(scale: number) {
   const innerSeat = 0.75 * scale + width / 2
   for (let tier = 0; tier < tiers; tier++) {
     const y = (tier + 1) * rise
-    const z = startZ + tier * tierDepth + 0.82 * scale
+    // Leave room to turn into either half of the top row in front of the desk.
+    const offset = tier === tiers - 1 ? 0.82 : 0.69
+    const z = startZ + tier * tierDepth + offset * scale
     for (const side of [-1, 1]) {
       rows.push(Array.from({ length: 5 }, (_, i) => ({
         x: side * (innerSeat + i * spacing), y, z, yaw: 0,
@@ -34,7 +41,11 @@ function layout(scale: number) {
     halfWidth: 5.4 * scale,
     halfLength: halfLength * scale,
     ceiling: 3.6 * scale,
-    stageFront: (3.6 - halfLength) * scale,
+    stageFront,
+    piano: { x: 3.38 * scale, z: stageFront - 1.46 * scale, top: 1.78 * scale },
+    desk,
+    // Reserved for the operator. Only chairs.rows are selectable by the player.
+    operatorSeat: { x: desk.x, y: desk.y, z: desk.z + 0.39 * scale, yaw: 0 },
     tread: 0.36 * scale,
     stageSteps: 2,
     rearRiser: {

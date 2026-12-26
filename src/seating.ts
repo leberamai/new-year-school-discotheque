@@ -1,7 +1,7 @@
 import { Box3, MathUtils, Ray, Vector3, type PerspectiveCamera } from 'three'
 import { chairClearance, eyeHeight, hall, seatedEyeHeight, type Seat } from './layout'
 
-const { chairs, rearRiser } = hall
+const { chairs, rearRiser, desk } = hall
 const halfDepth = chairs.depth / 2
 const halfWidth = chairs.width / 2
 const cushion = new Box3(
@@ -26,6 +26,8 @@ export function lookForChair(camera: PerspectiveCamera) {
     const onRiser = first.yaw === 0
     // The rail and the backs of the previous row block access from behind.
     if (onRiser && (Math.abs(x) >= rearRiser.halfWidth || z > first.z)) continue
+    // Approach the last row from either side of the operator's table.
+    if (first.y === desk.y && Math.abs(x - desk.x) < desk.width / 2) continue
     const besideRow = onRiser ? z > first.z - chairClearance : Math.abs(x) > Math.abs(first.x) - chairClearance
     const end = onRiser || z < first.z ? first : row[row.length - 1]
     for (const chair of row) {
