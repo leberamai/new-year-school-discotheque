@@ -600,7 +600,7 @@ test('Q toggles dancing in place without losing mouse look or changing the next 
 })
 
 test('the dance follows a quiet Track, rhythmic hits and a return to quiet', async t => {
-  await enterHall([pulses('quiet.wav', 30), pulses('hits.wav', 20000)])
+  await enterHall([pulses('quiet.wav', 100, 30), pulses('hits.wav', 20000)])
   await turnTo(1159, 90)
   await page.keyboard.down('q')
   await page.keyboard.down('q') // auto-repeat must not stop the dance
@@ -621,9 +621,16 @@ test('the dance follows a quiet Track, rhythmic hits and a return to quiet', asy
     assert.ok(total > 0, 'exit sign in view')
     return weighted / total
   }
-  async function excursion() {
+  async function measureSignTravel() {
     await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
-    await advance(900)
+    let previous = await signRow()
+    for (let i = 0; i < 3; i++) {
+      await advance(50)
+      const next = await signRow()
+      assert.ok(Math.abs(next - previous) < 0.8, 'no jump as the Track starts')
+      previous = next
+    }
+    await advance(750)
     const rows = []
     for (let i = 0; i < 7; i++) {
       await advance(150)
@@ -631,11 +638,11 @@ test('the dance follows a quiet Track, rhythmic hits and a return to quiet', asy
     }
     return Math.max(...rows) - Math.min(...rows)
   }
-  const quiet = await excursion()
+  const quiet = await measureSignTravel()
   await page.keyboard.press('ArrowRight')
-  const hits = await excursion()
+  const hits = await measureSignTravel()
   await page.keyboard.press('ArrowLeft')
-  const quietAgain = await excursion()
+  const quietAgain = await measureSignTravel()
   t.diagnostic(`Exit sign travel: ${[quiet, hits, quietAgain].map(n => n.toFixed(2)).join(' → ')}`)
   assert.ok(Math.min(quiet, quietAgain) > 0.3, 'even a quiet Track has a visible sway')
   assert.ok(hits > 1.5 * Math.max(quiet, quietAgain), 'stronger movement only during the rhythmic Track')
@@ -748,19 +755,28 @@ test('the chair hint appears only when E can seat the Player', async () => {
 })
 
 test('dancing keeps the view clear beside a free chair and leaves E available afterwards', async () => {
-  await enterHall()
+  await enterHall([pulses('quiet.wav', 100, 30)])
   const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
-  await walk('w', 4000)
-  await turnTo(100, 650)
+  await approachChair('windows')
   assert.ok(await hint.isVisible())
   await page.keyboard.press('q')
   await advance(350)
   assert.ok(await hint.isHidden())
-  await turnTo(100, 645)
+  await turnTo(100, 522) // Just below the top of the backrest at standing height.
   assert.ok(await hint.isHidden(), 'looking at the seat during the dance')
+  await advance(600)
   await page.keyboard.press('q')
   await advance(500)
-  assert.ok(await hint.isVisible())
+  assert.ok(await hint.isVisible(), 'the settled view can see the backrest again')
+  await turnTo(100, 650)
+  await page.keyboard.press('q')
+  await advance(400)
+  await page.keyboard.press('q')
+  await advance(50)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Вернуться в зал' }).press('Enter')
+  await advance(500)
+  assert.ok(await hint.isHidden(), 'finishing a dance after the menu is not a new step or turn')
   await page.keyboard.press('e')
   await advance(700)
   const seated = await frame()
@@ -821,7 +837,7 @@ test('E needs a nearby chair in view and eases the Player into a seat by the win
   assert.ok(sameView(seated, await frame()), 'no drift')
 })
 
-async function sitBy(wall) {
+async function approachChair(wall) {
   if (wall === 'windows') {
     await walk('w', 4000)
     await turnTo(100, 650)
@@ -830,6 +846,10 @@ async function sitBy(wall) {
     await walk('s', 1160)
     await turnTo(1159, 650)
   }
+}
+
+async function sitBy(wall) {
+  await approachChair(wall)
   await page.keyboard.press('e')
   await advance(700)
 }

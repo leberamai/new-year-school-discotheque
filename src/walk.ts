@@ -26,8 +26,12 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
   const hint = document.querySelector<HTMLElement>('#chair-hint')!
+  let recheckChair = false
   function updateHint() {
-    hint.hidden = !active || dancing || !!seat || !!transition || !lookForChair(camera)
+    const standing = active && !dancing && !seat && !transition
+    // A backrest can come back into view as the dance settles. Opening the menu cancels this check.
+    recheckChair = standing && danceBlend > 0
+    hint.hidden = !standing || !lookForChair(camera)
   }
 
   window.addEventListener('keydown', event => {
@@ -172,8 +176,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       camera.rotation.z = blend * (0.009 + 0.011 * energy) * Math.sin(dancePhase)
       const bounce = blend * ((0.018 + 0.04 * energy) * Math.cos(2 * dancePhase) - 0.018 * dip)
       camera.position.y = height + stageHeight(camera.position.z) + bob + bounce
-      // Residual head bob after closing the menu isn't a new step or turn.
-      if (walking || turned || (!dancing && danceBlend > 0)) updateHint()
+      if (walking || turned || recheckChair) updateHint()
     }
     turned = false
     return changed
