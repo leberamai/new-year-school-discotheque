@@ -7,6 +7,7 @@ import {
 import { hallScale, model } from './layout'
 import { addSpruce, branchRadius } from './spruce'
 import { glow, paint } from './surfaces'
+import { glassX } from './windows'
 
 const turn = 2 * Math.PI
 
@@ -187,20 +188,32 @@ function addGarland(room: Group) {
       size: 0.38 * hallScale, map: halo, transparent: true, blending: AdditiveBlending,
       depthWrite: false, vertexColors: true,
     }))
-    room.add(garland)
-    return garland.material
+    // Mirror only the bulbs across the panes. The wall and mullions mask
+    // this virtual image without a second render of the hall.
+    const reflection = new Points(glows, garland.material.clone())
+    reflection.scale.x = -1
+    reflection.position.x = 2 * glassX
+    reflection.material.size *= 0.64
+    room.add(garland, reflection)
+    return { garland: garland.material, reflection: reflection.material }
   })
   const warm = new PointLight(0xff9239, 0, 1.7 * hallScale)
   const gold = new PointLight(0xffb248, 0, 1.7 * hallScale)
   warm.position.set(0.96, 0.52, -0.63)
   gold.position.set(-0.96, 0.52, 0.63)
-  room.add(warm, gold)
+  // The higher strings blend into a steady glow beyond the individual bulbs.
+  const front = new PointLight(0xff9740, 1.26 * hallScale ** 2, 4.8 * hallScale)
+  const back = new PointLight(0xffb248, 1.26 * hallScale ** 2, 4.8 * hallScale)
+  front.position.set(0, 1.45, -1.19)
+  back.position.set(0, 1.4, 1.19)
+  room.add(warm, gold, front, back)
   const floorLights = [warm, gold]
   return (seconds: number) => {
-    strings.forEach((string, i) => {
-      string.opacity = 0.63 + 0.37 * Math.cos(3.2 * seconds + i * turn / strings.length)
+    strings.forEach(({ garland, reflection }, i) => {
+      garland.opacity = 0.63 + 0.37 * Math.cos(3.2 * seconds + i * turn / strings.length)
+      reflection.opacity = garland.opacity * 0.13
       const light = floorLights[i]
-      if (light) light.intensity = (0.24 + 0.85 * string.opacity) * hallScale ** 2
+      if (light) light.intensity = (0.24 + 0.85 * garland.opacity) * hallScale ** 2
     })
   }
 }

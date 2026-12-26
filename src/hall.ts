@@ -24,7 +24,7 @@ export function buildHall(scene: Scene) {
   const { ceiling, entranceZ, halfLength, halfWidth, rearRiser } = model
   const room = new Group()
   room.scale.setScalar(hallScale)
-  scene.background = new Color(0x30578f)
+  scene.background = new Color(0x11264b)
   scene.add(room)
   // Repeated solid blocks share one geometry, material and draw call.
   const blocks: { transform: Matrix4, color: Color }[] = []
@@ -42,12 +42,8 @@ export function buildHall(scene: Scene) {
     lamp.position.set(x, y, z)
     room.add(lamp)
   }
-  scene.add(new HemisphereLight(0xabbfff, 0xedb7a0, 0.255))
-  light(0, 1.45, -1.65, 0xff9740, 1.85, 6)
-  light(0, 1.4, 1.8, 0xffb248, 1.85, 6)
-  light(4, 2.1, -2, 0xffac78, 1.35, 6)
-  light(2.5, 1.7, 7, 0x819de7, 1.65, 8)
-  light(-1, 1.8, -6, 0xffb384, 1.1, 7)
+  // Keep the steps just visible between passes of the disco lights.
+  scene.add(new HemisphereLight(0x9baaff, 0xc39c99, 0.071))
 
   const width = halfWidth * 2
   const length = halfLength * 2
@@ -68,8 +64,9 @@ export function buildHall(scene: Scene) {
   const grain = timber.clone()
   grain.repeat.set(width / boardTextureSize.width, length / boardTextureSize.length)
   const parquet = new Mesh(new PlaneGeometry(width, length), new MeshPhongMaterial({
-    map: grain, bumpMap: grain, bumpScale: 0.04, aoMap: shade,
-    transparent: true, opacity: 0.78, shininess: 22, specular: 0x664c3a,
+    // Balance the denser wood layer so it doesn't brighten the pool under the tree.
+    map: grain, color: 0xececec, bumpMap: grain, bumpScale: 0.04, aoMap: shade,
+    transparent: true, opacity: 0.94, shininess: 22, specular: 0x5e4636,
   }))
   parquet.rotation.x = -Math.PI / 2
   parquet.position.y = 0.002
@@ -162,7 +159,7 @@ export function buildHall(scene: Scene) {
     const tier = new Mesh(woodenStep(rearRiser.halfWidth * 2, h, tierDepth, i), varnish)
     tier.position.set(0, h / 2, front + tierDepth / 2)
     room.add(tier)
-    box(0, h - 0.016, front, rearRiser.halfWidth * 2, 0.032, 0.04, 0xe09a58)
+    box(0, h - 0.016, front, rearRiser.halfWidth * 2, 0.032, 0.04, 0xffdfa1)
   }
   const solids = new InstancedMesh(new BoxGeometry(), new MeshPhongMaterial(), blocks.length)
   blocks.forEach(({ transform, color }, i) => {

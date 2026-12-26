@@ -18,7 +18,7 @@ export function addStage(room: Group, box: Box, varnish: MeshPhongMaterial) {
     const step = new Mesh(woodenStep(width, h, depth, i), varnish)
     step.position.set(0, h / 2, front - depth / 2)
     room.add(step)
-    box(0, h - 0.018, front, width, 0.036, 0.04, 0xe8aa60)
+    box(0, h - 0.018, front, width, 0.036, 0.04, 0xffdfa1)
     box(0, h - 0.045, front, width, 0.018, 0.01, 0x754025)
   }
 

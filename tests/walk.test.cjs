@@ -296,12 +296,13 @@ test('snow keeps falling outside the windows when the Player stands still', asyn
   for (let i = 0; i < first.length; i += 4) {
     const red = first[i], green = first[i + 1], blue = first[i + 2]
     if (red > 180 && red > green && green > blue + 20) orange++
-    if (blue > red + 50) {
+    if (blue > red + 35) {
       sky++
       if (Math.abs(second[i] - red) > 6) changing++
     }
   }
-  assert.ok(sky > 600 && orange > 5, 'cold sky and warm street lamps')
+  assert.ok(sky > 600, 'cold night sky')
+  assert.equal(orange, 0, 'no warm street lamps outside')
   assert.ok(changing > 40, 'snow moves across the sky without any input')
 })
 
@@ -408,23 +409,23 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   assert.ok(difference(entrance, crossing) > 10, 'walked into the hall')
   await turnTo(635)
   const facingStage = await frame()
-  assert.ok(difference(crossing, facingStage) > 12, 'mouse changes the view')
+  assert.ok(!sameView(crossing, facingStage), 'mouse changes the view')
 
   // From the turn to the steps in the 25 m hall, walk 4.59 m at 2.4 m/s.
   const returnTime = Math.round(4.59 / 2.4 * 1000)
   const steps = await walk('w', returnTime + 100)
-  assert.ok(difference(steps, facingStage) > 6, 'walked forward')
-  assert.ok(difference(steps, await walk('w', 400)) < 2, 'cannot walk onto the Stage')
+  assert.ok(!sameView(steps, facingStage), 'walked forward')
+  assert.ok(sameView(steps, await walk('w', 400)), 'cannot walk onto the Stage')
   const back = await walk('s', returnTime)
   assert.ok(difference(back, facingStage) < 4, 'back from the steps')
   const left = await walk('a', 600)
-  assert.ok(difference(left, back) > 6, 'strafe left')
-  assert.ok(difference(await walk('d', 600), back) < 2, 'strafe right')
+  assert.ok(!sameView(left, back), 'strafe left')
+  assert.ok(sameView(await walk('d', 600), back), 'strafe right')
   await turnTo(100)
   assert.ok(difference(await walk('s', 2015), entrance) < 4, 'back at the entrance')
   await turnTo(635)
   const wall = await walk('d', 450)
-  assert.ok(difference(wall, await walk('d', 400)) < 2, 'stopped inside the hall')
+  assert.ok(sameView(wall, await walk('d', 400)), 'stopped inside the hall')
 })
 
 test('the chair hint appears only when E can seat the Player', async () => {
@@ -597,7 +598,7 @@ test('the chair row stops a sideways step before the wall but leaves the entranc
   const chairs = await walk('d', 150)
   assert.ok(sameView(chairs, await walk('d', 250)), 'stopped at the chairs')
   const along = await walk('w', 1600)
-  assert.ok(difference(chairs, along) > 5, 'walked along the row')
+  assert.ok(!sameView(chairs, along), 'walked along the row')
   assert.ok(difference(along, await walk('d', 300)) > 3, 'reached the entrance door')
 })
 
@@ -693,7 +694,7 @@ test('the rear door is reachable along the side aisle but the handrail blocks a 
   assert.ok(sameView(acrossRail, await frame()), 'cannot sit through the handrail')
   await turnTo(635, 400)
   const aisle = await walk('s', 1070)
-  assert.ok(difference(entrance, aisle) > 8, 'walked past the chairs')
+  assert.ok(!sameView(entrance, aisle), 'walked past the chairs')
   const rail = await walk('a', 300)
   assert.ok(difference(aisle, rail) > 2, 'approached the rail')
   assert.ok(sameView(rail, await walk('a', 400)), 'stopped beside the Rear Riser')
