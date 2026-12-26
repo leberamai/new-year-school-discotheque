@@ -1,4 +1,4 @@
-.player {
+.music-player {
   --green: #98ff75;
   --inset: inset 1px 2px 4px #000, 0 1px #92a1be;
   padding: 0 12px 12px;
@@ -88,7 +88,7 @@ meter::-moz-meter-bar { background: var(--green); }
   gap: 4px;
   margin-top: 11px;
 }
-.player button {
+.music-player button {
   height: 36px;
   padding: 0 8px;
   border: 1px solid #121727;
@@ -99,8 +99,8 @@ meter::-moz-meter-bar { background: var(--green); }
   font: bold 14px Tahoma, sans-serif;
   text-shadow: 0 1px #fff6;
 }
-.player button:disabled { opacity: .5; }
-.player button:enabled:active { box-shadow: inset 1px 2px 5px #121727aa; }
+.music-player button:disabled { opacity: .5; }
+.music-player button:enabled:active { box-shadow: inset 1px 2px 5px #121727aa; }
 #choose {
   padding-inline: 13px;
   background: linear-gradient(#ffedac, #ffcb67 48%, #f6a637 51%, #ffd377);
@@ -119,10 +119,11 @@ output { color: #ffdb86; font-weight: bold; }
   width: 100%;
   height: 18px;
   margin: 0;
-  appearance: none;
-  background: transparent;
   cursor: pointer;
   accent-color: #ffc44b;
+}
+@supports selector(input::-webkit-slider-thumb) {
+  #volume { appearance: none; background: transparent; }
 }
 #volume::-webkit-slider-runnable-track {
   height: 8px;
@@ -167,7 +168,7 @@ li small { margin: 0 5px 0 auto; color: #94afae; font-size: 12px; flex: none; }
 li[aria-current] { background: #21469a; color: #fff; }
 li[aria-current] small, li[aria-current]::before { color: #ffdc85; }
 li[aria-current] small::before { content: "▶ "; }
-.player li button { flex: none; width: 26px; height: 26px; padding: 0; font-size: 17px; }
+.music-player li button { flex: none; width: 26px; height: 26px; padding: 0; font-size: 17px; }
 .up::before { content: "↑"; }
 .down::before { content: "↓"; }
 .remove::before { content: "×"; color: #781d1d; }

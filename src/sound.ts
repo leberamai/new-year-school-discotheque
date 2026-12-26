@@ -1,6 +1,7 @@
 import { hall } from './layout'
 
 type ListenerPosition = { x: number, z: number }
+export type StereoLevels = [left: number, right: number]
 
 function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode, listener: ListenerPosition) {
   const { speakers, halfLength } = hall
@@ -42,7 +43,7 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
 export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) {
   let updateSound: (() => void) | undefined
   const meters: AnalyserNode[] = []
-  const channels = [0, 0]
+  const channels: StereoLevels = [0, 0]
   const samples = new Float32Array(4096)
   let bassBins = new Float32Array(0)
   // Track changes reuse the audio element and its audio graph.
@@ -70,20 +71,18 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
   let beat = 0
   return (deltaSeconds: number) => {
     updateSound?.()
-    let power = 0
     let bassPower = 0
     for (const [channel, meter] of meters.entries()) {
       meter.getFloatTimeDomainData(samples)
       let sum = 0
       for (const sample of samples) sum += sample * sample
-      power = Math.max(power, sum / samples.length)
       channels[channel] = Math.sqrt(sum / samples.length)
       meter.getFloatFrequencyData(bassBins)
       let low = 0
       for (let i = 1; i < bassBins.length; i++) low += 10 ** (bassBins[i] / 10)
       bassPower = Math.max(bassPower, low)
     }
-    const target = Math.min(1, 3 * Math.sqrt(power))
+    const target = Math.min(1, 3 * Math.max(channels[0], channels[1]))
     const response = target > level ? 0.035 : 0.18
     level += (target - level) * (1 - Math.exp(-deltaSeconds / response))
     // Accent a rise above the recent bass, then fade even if the note continues.

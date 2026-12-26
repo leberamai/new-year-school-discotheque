@@ -233,14 +233,14 @@ test('the Music Player shows elapsed time and clears its display with the Playli
 test('the Music Player meters follow the two channels of the current Track', async () => {
   await enterHall([pulses('stereo.wav', 20000, 5), pulses('silence.wav', 0)])
   await page.keyboard.press('Escape')
-  const levels = () => page.getByRole('meter').evaluateAll(meters => meters.map(m => m.value))
-  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
-  await advance(250)
+  async function levels() {
+    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+    await advance(250)
+    return page.getByRole('meter').evaluateAll(meters => meters.map(m => m.value))
+  }
   const [left, right] = await levels()
   assert.ok(left > right && right > 0, `expected a louder left channel, got ${left}, ${right}`)
   await page.getByRole('button', { name: 'Следующий трек' }).click()
-  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
-  await advance(250)
   assert.deepEqual(await levels(), [0, 0])
 })
 
@@ -659,7 +659,12 @@ test('the chair hint appears only when E can seat the Player', async () => {
   assert.ok(await hint.isVisible())
   assert.equal(await hint.locator('kbd').innerText(), 'E')
   assert.equal((await hint.innerText()).replace(/\s+/g, ' '), 'E Сесть')
+  // Open the menu mid-step, while the camera is still bobbing.
+  await page.keyboard.down('w')
+  await advance(100)
+  assert.ok(await hint.isVisible())
   await page.keyboard.press('Escape')
+  await page.keyboard.up('w')
   assert.ok(await hint.isHidden())
   await page.getByRole('button', { name: 'Вернуться в зал' }).click()
   await advance(300)

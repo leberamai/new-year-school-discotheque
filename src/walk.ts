@@ -149,14 +149,14 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       bob = MathUtils.damp(bob, offset, 22, seconds)
       if (!offset && Math.abs(bob) < 0.0001) bob = 0
       camera.position.y = height + stageHeight(camera.position.z) + bob
-      updateHint()
+      // Residual head bob after closing the menu isn't a new step or turn.
+      if (walking || turned) updateHint()
     }
     turned = false
     return changed
   }
   function resume() {
     active = true
-    // Leave the view clear until the Player moves or looks around again.
     turned = false
     lastTime = performance.now()
     void lockPointer()

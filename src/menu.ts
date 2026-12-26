@@ -1,3 +1,5 @@
+import type { StereoLevels } from './sound'
+
 // Check the actual file in the browser. Its extension and MIME type can both be wrong.
 function probeDuration(file: File): Promise<number | undefined> {
   return new Promise(resolve => {
@@ -30,7 +32,7 @@ function clock(seconds: number) {
 
 function setStatus(track: Track, status: 'Готов' | 'Не поддерживается' | 'Ошибка воспроизведения') {
   track.ready = status === 'Готов'
-  track.status.className = track.ready ? 'ready' : 'error'
+  track.status.classList.toggle('error', !track.ready)
   track.status.textContent = status
 }
 
@@ -54,12 +56,12 @@ export function showMenu(onEnter: () => void) {
   const tracks: Track[] = []
   let current: Track | undefined
 
-  function updateEntry() {
+  function updateControls() {
     enter.disabled = list.inert || !tracks.some(track => track.ready)
     previous.disabled = next.disabled = list.inert || !current
   }
 
-  function updatePosition() {
+  function updateTrackDisplay() {
     const displayed = current ?? tracks.find(track => track.ready)
     const number = displayed ? tracks.indexOf(displayed) + 1 : 0
     position.textContent = digits(number) + ' / ' + digits(tracks.length)
@@ -68,7 +70,7 @@ export function showMenu(onEnter: () => void) {
   }
 
   function updateOrder() {
-    updatePosition()
+    updateTrackDisplay()
     tracks.forEach(({ row }, index) => {
       row.querySelector<HTMLButtonElement>('.up')!.disabled = index === 0
       row.querySelector<HTMLButtonElement>('.down')!.disabled = index === tracks.length - 1
@@ -93,11 +95,11 @@ export function showMenu(onEnter: () => void) {
     track.row.remove()
     if (track === current) void playFrom(index)
     updateOrder()
-    updateEntry()
+    updateControls()
   }
 
   menu.hidden = false
-  updatePosition()
+  updateTrackDisplay()
   audio.ontimeupdate = () => {
     timer.textContent = clock(audio.currentTime)
   }
@@ -144,8 +146,8 @@ export function showMenu(onEnter: () => void) {
       if (!track.row.isConnected) continue
       track.duration = await probeDuration(track.file)
       setStatus(track, track.duration !== undefined ? 'Готов' : 'Не поддерживается')
-      updatePosition()
-      updateEntry()
+      updateTrackDisplay()
+      updateControls()
     }
   }
 
@@ -156,7 +158,7 @@ export function showMenu(onEnter: () => void) {
     }
     current = track
     timer.textContent = '00:00'
-    updatePosition()
+    updateTrackDisplay()
     if (track) {
       track.row.setAttribute('aria-current', 'true')
       track.status.textContent = 'Играет'
@@ -199,7 +201,7 @@ export function showMenu(onEnter: () => void) {
     if (audio.src) URL.revokeObjectURL(audio.src)
     audio.removeAttribute('src')
     audio.load()
-    updateEntry()
+    updateControls()
     return false
   }
 
@@ -215,7 +217,7 @@ export function showMenu(onEnter: () => void) {
       list.inert = enter.disabled = choose.disabled = true
       const started = await playFrom(0)
       list.inert = choose.disabled = false
-      updateEntry()
+      updateControls()
       if (!started) {
         message.textContent = 'Не удалось включить музыку. Попробуйте ещё раз.'
         return
@@ -226,14 +228,13 @@ export function showMenu(onEnter: () => void) {
   }
 
   function openMenu() {
-    menu.classList.add('settings')
     menu.querySelector('h1')!.textContent = 'Настройки'
     enter.textContent = 'Вернуться в зал'
     menu.hidden = false
     enter.focus()
   }
 
-  function updateMeters(channels: number[]) {
+  function updateMeters(channels: StereoLevels) {
     if (menu.hidden) return
     meters.forEach((meter, i) => {
       // Compress the RMS range so quieter passages are visible too.
