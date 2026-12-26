@@ -46,25 +46,22 @@ main > section {
   padding: 14px 0;
 }
 header { text-align: center; margin-bottom: 24px; }
-.date {
+.snowflakes {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
   color: #ffcc6a;
-  font: bold 14px Tahoma, sans-serif;
-  text-transform: uppercase;
-  letter-spacing: .2em;
-  text-shadow: 0 0 12px #ff8938a8;
 }
-.date svg { width: 20px; height: 20px; }
-.date::before, .date::after {
+.snowflakes svg { width: 13px; height: 13px; }
+.snowflakes svg:nth-child(2) { width: 20px; height: 20px; }
+.snowflakes::before, .snowflakes::after {
   content: "";
   height: 1px;
   width: 20%;
   background: linear-gradient(90deg, transparent, #ffcf81);
 }
-.date::after { transform: rotate(180deg); }
+.snowflakes::after { transform: rotate(180deg); }
 h1 {
   margin: 0;
   font: italic 900 clamp(28px, 11vw, 56px)/1.17 "Arial Black", "Arial", sans-serif;
