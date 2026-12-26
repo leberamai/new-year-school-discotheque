@@ -29,7 +29,7 @@ function resize() {
 
 window.addEventListener('resize', resize)
 updateLights(0, 0)
-updateTree(0)
+updateTree(0, 0)
 resize()
 
 const updateMusic = setupMusic(document.querySelector('audio')!, camera.position)
@@ -45,10 +45,11 @@ let lastFrame = 0
 function animate(time: number) {
   if (walk.update(time) || time - lastFrame >= 50) {
     const deltaSeconds = Math.min(0.1, (time - lastFrame) / 1000)
-    updateLights(deltaSeconds, updateMusic(deltaSeconds))
+    const { level, beat } = updateMusic(deltaSeconds)
+    updateLights(deltaSeconds, level)
     lastFrame = time
     updateSnow(time / 1000)
-    updateTree(time / 1000)
+    updateTree(time / 1000, beat)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(animate)

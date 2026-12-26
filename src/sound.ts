@@ -43,6 +43,7 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
   let updateSound: (() => void) | undefined
   const meters: AnalyserNode[] = []
   const samples = new Float32Array(4096)
+  let bassBins = new Float32Array(0)
   // Track changes reuse the audio element and its audio graph.
   audio.addEventListener('playing', async () => {
     if (!window.AudioContext) return
@@ -53,27 +54,41 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
     // Measure before room attenuation. Opposite phases must not cancel the light.
     const stereo = context.createChannelSplitter(2)
     source.connect(stereo)
+    bassBins = new Float32Array(Math.ceil(160 * samples.length / context.sampleRate))
     for (const channel of [0, 1]) {
       const meter = context.createAnalyser()
       meter.fftSize = samples.length
+      meter.smoothingTimeConstant = 0
       stereo.connect(meter, channel)
       meters.push(meter)
     }
   }, { once: true })
 
   let level = 0
+  let recentBass = 0
+  let beat = 0
   return (deltaSeconds: number) => {
     updateSound?.()
     let power = 0
+    let bassPower = 0
     for (const meter of meters) {
       meter.getFloatTimeDomainData(samples)
       let sum = 0
       for (const sample of samples) sum += sample * sample
       power = Math.max(power, sum / samples.length)
+      meter.getFloatFrequencyData(bassBins)
+      let low = 0
+      for (let i = 1; i < bassBins.length; i++) low += 10 ** (bassBins[i] / 10)
+      bassPower = Math.max(bassPower, low)
     }
     const target = Math.min(1, 3 * Math.sqrt(power))
     const response = target > level ? 0.035 : 0.18
     level += (target - level) * (1 - Math.exp(-deltaSeconds / response))
-    return level
+    // Accent a rise above the recent bass, then fade even if the note continues.
+    const bass = Math.sqrt(bassPower)
+    const attack = (bass - 1.2 * recentBass - 0.005) / (0.035 + recentBass)
+    recentBass += (bass - recentBass) * (1 - Math.exp(-deltaSeconds / 0.16))
+    beat = Math.max(beat * Math.exp(-deltaSeconds / 0.15), Math.min(1, attack))
+    return { level, beat }
   }
 }

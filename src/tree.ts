@@ -185,7 +185,7 @@ function addGarland(room: Group) {
   const strings = circuits.map(({ lights, colors }) => {
     const glows = coloredGeometry(lights, colors)
     const garland = new Points(glows, new PointsMaterial({
-      size: 0.38 * hallScale, map: halo, transparent: true, blending: AdditiveBlending,
+      map: halo, transparent: true, blending: AdditiveBlending,
       depthWrite: false, vertexColors: true,
     }))
     // Mirror only the bulbs across the panes. The wall and mullions mask
@@ -193,7 +193,6 @@ function addGarland(room: Group) {
     const reflection = new Points(glows, garland.material.clone())
     reflection.scale.x = -1
     reflection.position.x = 2 * glassX
-    reflection.material.size *= 0.64
     room.add(garland, reflection)
     return { garland: garland.material, reflection: reflection.material }
   })
@@ -208,9 +207,12 @@ function addGarland(room: Group) {
   back.position.set(0, 1.4, 1.19)
   room.add(warm, gold, front, back)
   const floorLights = [warm, gold]
-  return (seconds: number) => {
+  return (seconds: number, beat: number) => {
     strings.forEach(({ garland, reflection }, i) => {
-      garland.opacity = 0.63 + 0.37 * Math.cos(3.2 * seconds + i * turn / strings.length)
+      const twinkle = 0.63 + 0.37 * Math.cos(3.2 * seconds + i * turn / strings.length)
+      garland.opacity = twinkle + (1 - twinkle) * beat
+      garland.size = 0.38 * hallScale * (1 + 0.38 * beat)
+      reflection.size = garland.size * 0.64
       reflection.opacity = garland.opacity * 0.13
       const light = floorLights[i]
       if (light) light.intensity = (0.24 + 0.85 * garland.opacity) * hallScale ** 2

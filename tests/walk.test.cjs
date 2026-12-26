@@ -291,7 +291,7 @@ async function turnTo(x, y = 360) {
 }
 
 // Stereo test pulses with a quieter, inverted right channel and gaps for reflections.
-function pulses(name, amplitude) {
+function pulses(name, amplitude, pulseSeconds = 0.1) {
   const rate = 16000
   const buffer = Buffer.alloc(44 + rate * 4 * 30)
   readFileSync('tests/fixtures/tap.wav').copy(buffer, 0, 0, 44)
@@ -299,7 +299,7 @@ function pulses(name, amplitude) {
   buffer.writeUInt32LE(rate * 4, 28)
   buffer.writeUInt16LE(4, 32)
   for (let i = 0; i < rate * 30; i++) {
-    if (i % (rate / 5) >= rate / 10) continue
+    if (i % (2 * rate * pulseSeconds) >= rate * pulseSeconds) continue
     const sample = amplitude * Math.sin(2 * Math.PI * 100 * i / rate)
     buffer.writeInt16LE(sample, 44 + i * 4)
     buffer.writeInt16LE(-sample / 2, 46 + i * 4)
@@ -718,6 +718,41 @@ test('the chair row stops a sideways step before the wall but leaves the entranc
   const along = await walk('w', 1600)
   assert.ok(!sameView(chairs, along), 'walked along the row')
   assert.ok(difference(along, await walk('d', 300)) > 3, 'reached the entrance door')
+})
+
+test('the garland brightens on a bass hit and settles during a sustained note', async t => {
+  await enterHall([pulses('bass.wav', 20000, 5)])
+  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+  // The animation clock is paused while the audio starts. Sample the first
+  // response, then the same point in the garland's normal twinkling cycle.
+  async function warmBulbs() {
+    const pixels = await frame('high')
+    let light = 0
+    for (let y = 10; y < 32; y++) {
+      for (let x = 11; x < 24; x++) {
+        const i = (y * sampleSize.width + x) * 4
+        light += Math.max(0, pixels[i] - pixels[i + 2] - 40)
+      }
+    }
+    return light
+  }
+  const before = await warmBulbs()
+  await advance(50)
+  const hit = await warmBulbs()
+  await advance(1963)
+  const held = await warmBulbs()
+  // Seek past the quiet gap and back into the sound without waiting ten real seconds.
+  async function seek(seconds) {
+    await page.locator('audio').evaluate((audio, time) => { audio.currentTime = time }, seconds)
+    await page.waitForFunction(time => document.querySelector('audio').currentTime > time + 0.25, seconds)
+  }
+  await seek(5)
+  await advance(950)
+  await seek(10)
+  await advance(50)
+  const nextHit = await warmBulbs()
+  t.diagnostic(`Warm garland light before → hit → sustained → next hit: ${before} → ${hit} → ${held} → ${nextHit}`)
+  assert.ok(Math.min(hit, nextHit) > 1.2 * Math.max(before, held), 'both bass attacks brighten the garland briefly')
 })
 
 test('the New Year Tree twinkles and casts changing warm light onto the Dance Floor after entry', async () => {
