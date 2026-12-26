@@ -130,7 +130,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       step.divideScalar(parts)
       for (let i = 0; i < parts; i++) move(camera.position, step, velocity)
       distance = Math.hypot(camera.position.x - x, camera.position.z - z)
-      const nextHeight = eyeHeight + floorHeight(camera.position)
+      const nextHeight = eyeHeight + rearRiserHeight(camera.position)
       if (nextHeight !== targetHeight) {
         fromHeight = height
         targetHeight = nextHeight
@@ -148,7 +148,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       const offset = bobEnabled && distance > 0 ? 0.016 * Math.sin(phase) : 0
       bob = MathUtils.damp(bob, offset, 22, seconds)
       if (!offset && Math.abs(bob) < 0.0001) bob = 0
-      camera.position.y = height + bob
+      camera.position.y = height + stageHeight(camera.position.z) + bob
       updateHint()
     }
     turned = false
@@ -163,9 +163,26 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   return { resume, update }
 }
 
-const { chairs, rearRiser, desk } = hall
+const { chairs, rearRiser, desk, stage, speakers, piano } = hall
+const stairDepth = stage.steps * stage.tread
+const besideStairs = hall.halfWidth - stage.stairHalfWidth
+
 // Expand each footprint by the player's radius so we only need to check the centre.
+function obstacle(x: number, z: number, width: number, depth: number) {
+  return {
+    x, halfWidth: width / 2 + playerRadius,
+    start: z - depth / 2 - playerRadius, end: z + depth / 2 + playerRadius,
+  }
+}
+
 const obstacles = [
+  obstacle(piano.x, piano.z, piano.width, piano.depth),
+  ...[-1, 1].flatMap(side => [
+    // The deck extends to the walls, but the two treads stop short of them.
+    obstacle(side * (stage.stairHalfWidth + besideStairs / 2), stage.front + stairDepth / 2, besideStairs, stairDepth),
+    obstacle(side * speakers.x, speakers.z, speakers.width, speakers.depth),
+    ...stage.curtains.map(({ x, z, width }) => obstacle(side * x, z, width, 2 * stage.foldDepth)),
+  ]),
   {
     x: desk.x, halfWidth: desk.width / 2 + playerRadius,
     start: desk.z - desk.depth / 2 - playerRadius, end: hall.halfLength,
@@ -203,11 +220,10 @@ function move(position: Vector3, step: Vector3, velocity: Vector3) {
     else if (previousZ >= end) position.z = end
     else position.x = x + Math.sign(position.x - x) * halfWidth
   }
-  const { halfLength, halfWidth, stageFront, stageSteps, tread, treeRadius } = hall
+  const { halfLength, halfWidth, treeRadius } = hall
   const limit = halfWidth - playerRadius
   position.x = MathUtils.clamp(position.x, -limit, limit)
-  const stepsEdge = stageFront + stageSteps * tread
-  position.z = MathUtils.clamp(position.z, stepsEdge + playerRadius, halfLength - playerRadius)
+  position.z = MathUtils.clamp(position.z, stage.backdrop + stage.foldDepth + playerRadius, halfLength - playerRadius)
   // Don't store momentum into a blocked surface. Keep the component along it.
   if (position.x !== requestedX) velocity.x = 0
   if (position.z !== requestedZ) velocity.z = 0
@@ -223,7 +239,18 @@ function move(position: Vector3, step: Vector3, velocity: Vector3) {
   }
 }
 
-function floorHeight(position: Vector3) {
+// The narrow treads can pass faster than a timed transition. Ease across each
+// edge by distance so stopping or reversing on the stairs works at either pace.
+function stageHeight(z: number) {
+  const { front, tread, steps, height } = stage
+  const progress = (front - z) / tread + steps + 0.5
+  if (progress <= 0) return 0
+  if (progress >= steps + 1) return height
+  const completed = Math.floor(progress)
+  return (completed + MathUtils.smoothstep(progress - completed, 0, 1)) * height / (steps + 1)
+}
+
+function rearRiserHeight(position: Vector3) {
   if (Math.abs(position.x) >= rearRiser.halfWidth) return 0
   const tier = Math.ceil((position.z - rearRiser.startZ) / rearRiser.tierDepth)
   return MathUtils.clamp(tier, 0, rearRiser.tiers) * rearRiser.rise

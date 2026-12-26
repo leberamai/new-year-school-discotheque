@@ -78,13 +78,13 @@ function addRails(panel: Panel) {
 }
 
 function addPiano(box: Box, shadow: Shadow, panel: Panel) {
-  const { x, z, top } = model.piano
+  const { x, z, top, depth } = model.piano
   const walnut = 0xc17a53
   const trim = 0x814330
   const brass = 0xe8b765
   shadow(x, 0.6, z, 1.82, 2.75)
   panel(x + 0.13, 1.18, z, 0.36, 1.12, 1.4, walnut, 'y')
-  panel(x + 0.12, top - 0.02, z, 0.42, 0.04, 1.46, trim, 'z')
+  panel(x + 0.12, top - 0.02, z, 0.42, 0.04, depth, trim, 'z')
   panel(x + 0.12, 0.645, z, 0.4, 0.09, 1.44, trim, 'z')
   panel(x - 0.053, 0.947, z, 0.026, 0.49, 1.35, walnut, 'y')
   panel(x - 0.18, 1.256, z, 0.31, 0.095, 1.42, trim, 'z')

@@ -520,7 +520,7 @@ test('B toggles head bob without changing walking distance or mouse look', async
   assert.ok(difference(reference, await frame()) > 10, 'mouse still turns the camera')
 })
 
-test('turn from the entrance, walk to the Stage, stop at its steps and return', async () => {
+test('walk from the entrance up the Stage steps, look back across the hall and descend', async () => {
   await enterHall()
   const entrance = await frame()
   const crossing = await walk('w', 2015)
@@ -529,13 +529,34 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   const facingStage = await frame()
   assert.ok(!sameView(crossing, facingStage), 'mouse changes the view')
 
-  // From the turn to the steps in the 25 m hall, walk 4.59 m at 2.4 m/s.
-  const returnTime = Math.round(4.59 / 2.4 * 1000)
-  const steps = await walk('w', returnTime + 100)
-  assert.ok(!sameView(steps, facingStage), 'walked forward')
-  assert.ok(sameView(steps, await walk('w', 400)), 'cannot walk onto the Stage')
-  const back = await walk('s', returnTime)
-  assert.ok(difference(back, facingStage) < 4, 'back from the steps')
+  // Stop just in front of the first step. Watch the star on the tree as
+  // the viewpoint rises on each of the two treads and finally the deck.
+  await walk('w', 1945)
+  await turnTo(1682, 351)
+  function starRow(pixels) {
+    let brightest = 0, row = 0
+    for (let y = 10; y <= 19; y++) {
+      const i = (y * sampleSize.width + 39) * 4
+      const red = pixels[i] + pixels[i + 4]
+      if (red > brightest) {
+        brightest = red
+        row = y
+      }
+    }
+    return row
+  }
+  const rows = [starRow(await frame('high'))]
+  for (let step = 0; step < 3; step++) rows.push(starRow(await walk('s', 167, 'high')))
+  assert.ok(rows.every((row, i) => !i || row > rows[i - 1]) && rows[3] >= 16,
+    `three rises visible from the Stage, star rows: ${rows}`)
+  await turnTo(635)
+  const deck = await frame('high')
+  const backdrop = await walk('w', 1500, 'high')
+  assert.ok(difference(deck, backdrop) > 3, 'can cross the Stage')
+  assert.ok(sameView(backdrop, await walk('w', 400, 'high')), 'stopped at the backdrop')
+  // Walk back the 8.84 m from the curtain to the original turn.
+  const back = await walk('s', 3683)
+  assert.ok(difference(back, facingStage) < 4, 'back on the Dance Floor')
   const left = await walk('a', 600)
   assert.ok(!sameView(left, back), 'strafe left')
   assert.ok(sameView(await walk('d', 600), back), 'strafe right')
@@ -544,6 +565,34 @@ test('turn from the entrance, walk to the Stage, stop at its steps and return', 
   await turnTo(635)
   const wall = await walk('d', 450)
   assert.ok(sameView(wall, await walk('d', 400)), 'stopped inside the hall')
+})
+
+test('quick steps stop at the Stage equipment and curtains but leave a way back', async () => {
+  await enterHall()
+  await page.keyboard.press('b')
+  await turnTo(635)
+  await page.keyboard.down('Shift')
+  await walk('d', 450)
+  const edge = await walk('w', 1600, 'high')
+  assert.ok(sameView(edge, await walk('w', 400, 'high')), 'cannot climb beside the stairs')
+  await walk('a', 275)
+  // Approach the right speaker on the treads. Look into the hall to
+  // compare positions instead of filling the frame with a dark cabinet.
+  await walk('w', 400)
+  await turnTo(1682, 425)
+  const speaker = await frame('high')
+  assert.ok(sameView(speaker, await walk('s', 400, 'high')), 'stopped at the speaker')
+  await walk('d', 560)
+  await walk('s', 400)
+  const keys = await walk('a', 200, 'high')
+  assert.ok(sameView(keys, await walk('a', 350, 'high')), 'stopped at the piano keys')
+  const across = await walk('d', 1920, 'high')
+  assert.ok(difference(across, keys) > 5, 'can walk across the deck')
+  const curtain = await walk('s', 350, 'high')
+  assert.ok(sameView(curtain, await walk('s', 300, 'high')), 'stopped at the left curtain')
+  const floor = await walk('w', 1300, 'high')
+  assert.ok(difference(floor, curtain) > 5, 'can descend past the left speaker')
+  await page.keyboard.up('Shift')
 })
 
 test('the chair hint appears only when E can seat the Player', async () => {

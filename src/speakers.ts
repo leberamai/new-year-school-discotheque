@@ -70,7 +70,7 @@ function driver() {
 }
 
 export function addSpeakers(room: Group, box: Box, shadow: Shadow, wood: Texture) {
-  const { z } = model.speakers
+  const { z, width, depth } = model.speakers
   const grain = paint(256, 256, ctx => {
     ctx.fillStyle = '#41434d'
     ctx.fillRect(0, 0, 256, 256)
@@ -82,7 +82,7 @@ export function addSpeakers(room: Group, box: Box, shadow: Shadow, wood: Texture
   const casework = new MeshPhongMaterial({ map: grain, bumpMap: grain, bumpScale: 0.012 })
   const stand = new Mesh(new RoundedBoxGeometry(0.76, 0.7, 0.7, 1, 0.009),
     new MeshPhongMaterial({ map: wood, color: 0xc97f52, shininess: 23 }))
-  const bass = new Mesh(new RoundedBoxGeometry(0.82, 0.58, 0.75, 1, 0.018), casework)
+  const bass = new Mesh(new RoundedBoxGeometry(width, 0.58, depth, 1, 0.018), casework)
   const top = new Mesh(new RoundedBoxGeometry(0.57, 0.68, 0.56, 1, 0.016), casework)
   const screen = new Mesh(new PlaneGeometry(0.77, 0.53),
     new MeshPhongMaterial({ map: grille(), specular: 0x545966, shininess: 12 }))

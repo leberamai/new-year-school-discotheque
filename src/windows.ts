@@ -54,7 +54,7 @@ export function addWindowWall(room: Group, box: Box, light: AddLight, plaster: n
   for (const [z, span] of bays) {
     pier(z - span / 2)
     edge = z + span / 2
-    if (z > model.stageFront) light(x + 0.84, 1.85, z, 0x709eff, 0.38, 4.2)
+    if (z > model.stage.front) light(x + 0.84, 1.85, z, 0x709eff, 0.38, 4.2)
     // The front lip wraps below the sill, leaving a fine shadow line.
     trim(-0.035, sill + 0.009, z, 0.33, 0.041, span + 0.16, 0xf7f2e8, 0.004)
     trim(0.148, sill - 0.004, z, 0.044, 0.067, span + 0.16, 0xeee8dd, 0.01)
