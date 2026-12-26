@@ -42,15 +42,16 @@ const walk = setupWalk(canvas, camera, openMenu)
 
 // Keep the room moving at rest. Follow camera input at full frame rate.
 let lastFrame = 0
+let music = updateMusic(0)
 function animate(time: number) {
-  if (walk.update(time) || time - lastFrame >= 50) {
+  if (walk.update(time, music) || time - lastFrame >= 50) {
     const deltaSeconds = Math.min(0.1, (time - lastFrame) / 1000)
-    const { level, beat, channels } = updateMusic(deltaSeconds)
-    updateMeters(channels)
-    updateLights(deltaSeconds, level)
+    music = updateMusic(deltaSeconds)
+    updateMeters(music.channels)
+    updateLights(deltaSeconds, music.level)
     lastFrame = time
     updateSnow(time / 1000)
-    updateTree(time / 1000, beat)
+    updateTree(time / 1000, music.beat)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(animate)

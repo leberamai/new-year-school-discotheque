@@ -17,17 +17,29 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
 
   let active = false
   let bobEnabled = true
+  let dancing = false
+  let dancePhase = 0
+  let danceBlend = 0
+  let energy = 0
+  let dip = 0
   let seat: Seat | undefined
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
   const hint = document.querySelector<HTMLElement>('#chair-hint')!
   function updateHint() {
-    hint.hidden = !active || !!seat || !!transition || !lookForChair(camera)
+    hint.hidden = !active || dancing || !!seat || !!transition || !lookForChair(camera)
   }
 
   window.addEventListener('keydown', event => {
     if (!active) return
     if (event.code === 'Escape') return pause()
+    if (event.code === 'KeyQ' && !event.repeat && !seat && !transition) {
+      dancing = !dancing
+      stopWalking()
+      updateHint()
+      return
+    }
+    if (dancing) return
     const stepKey = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)
     if (seat && (event.code === 'KeyE' || stepKey)) {
       if (event.repeat) return
@@ -38,6 +50,8 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       if (seat) {
         stopWalking()
         bob = 0
+        danceBlend = 0
+        camera.rotation.z = 0
         transition = sitDown(camera, seat)
         updateHint()
       }
@@ -93,7 +107,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let climbStarted = 0
   let phase = 0
   let bob = 0
-  function update(time: number) {
+  function update(time: number, music: { level: number, beat: number }) {
     if (!active) return false
     const seconds = MathUtils.clamp((time - lastTime) / 1000, 0, 0.1)
     lastTime = time
@@ -137,7 +151,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
         climbStarted = time
       }
     }
-    const changed = walking || turned || height !== targetHeight || bob !== 0
+    const changed = walking || turned || height !== targetHeight || bob !== 0 || dancing || danceBlend > 0
     if (changed) {
       // Finish each rise before the next tier, even at a quick pace.
       const progress = MathUtils.smoothstep(time - climbStarted, 0, 300)
@@ -148,9 +162,18 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       const offset = bobEnabled && distance > 0 ? 0.016 * Math.sin(phase) : 0
       bob = MathUtils.damp(bob, offset, 22, seconds)
       if (!offset && Math.abs(bob) < 0.0001) bob = 0
-      camera.position.y = height + stageHeight(camera.position.z) + bob
+      // Apply the sway from the standing pose each frame, leaving mouse yaw and pitch alone.
+      danceBlend = MathUtils.clamp(danceBlend + (dancing ? 1 : -1) * seconds / 0.3, 0, 1)
+      const blend = MathUtils.smoothstep(danceBlend, 0, 1)
+      // Keep the rhythm continuous across Tracks, with a soft dip on bass attacks.
+      energy = MathUtils.damp(energy, music.level, 6, seconds)
+      dip = MathUtils.damp(dip, music.beat, 10, seconds)
+      dancePhase = blend ? dancePhase + seconds * Math.PI * (1 + 0.8 * energy) : 0
+      camera.rotation.z = blend * (0.009 + 0.011 * energy) * Math.sin(dancePhase)
+      const bounce = blend * ((0.018 + 0.04 * energy) * Math.cos(2 * dancePhase) - 0.018 * dip)
+      camera.position.y = height + stageHeight(camera.position.z) + bob + bounce
       // Residual head bob after closing the menu isn't a new step or turn.
-      if (walking || turned) updateHint()
+      if (walking || turned || (!dancing && danceBlend > 0)) updateHint()
     }
     turned = false
     return changed

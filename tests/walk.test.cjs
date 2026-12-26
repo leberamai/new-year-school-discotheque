@@ -126,7 +126,7 @@ test('the controls and entry button stay in view with a long Playlist on a short
   await page.goto(server.resolvedUrls.local[0])
   await chooseTracks(Array.from({ length: 10 }, (_, i) => ({ ...doubleTap(), name: i + '.wav' })))
   const keys = page.getByLabel('Управление')
-  assert.deepEqual(await keys.locator('kbd').allTextContents(), ['WASD', 'Shift', 'Мышь', 'E', 'Esc', '← →'])
+  assert.deepEqual(await keys.locator('kbd').allTextContents(), ['WASD', 'Shift', 'Мышь', 'E', 'Q', '← →', 'Esc'])
   for (const item of [keys, page.getByRole('button', { name: 'Войти в зал' })]) {
     const box = await item.boundingBox()
     assert.ok(box.y >= 0 && box.y + box.height <= 640)
@@ -574,6 +574,73 @@ test('B toggles head bob without changing walking distance or mouse look', async
   assert.ok(difference(reference, await frame()) > 10, 'mouse still turns the camera')
 })
 
+test('Q toggles dancing in place without losing mouse look or changing the next walk', async () => {
+  await enterHall([pulses('quiet.wav', 30)])
+  await turnTo(635)
+  const stage = await frame()
+  await page.keyboard.press('q')
+  await hold('w', 400)
+  await turnTo(100, 410)
+  assert.ok(difference(stage, await frame()) > 10, 'free look while dancing')
+  await page.keyboard.press('q')
+  await advance(500)
+  const stopped = await frame()
+  await advance(350)
+  assert.ok(sameView(stopped, await frame()), 'the new gaze stays steady')
+  await turnTo(635)
+  for (const duration of [250, 600]) {
+    await page.keyboard.press('q')
+    await advance(duration)
+    await page.keyboard.press('q')
+    await advance(500)
+    assert.ok(sameView(stage, await frame()), 'back at the same position and angle')
+  }
+  assert.ok(difference(stage, await walk('a', 500)) > 3, 'walking resumes')
+  assert.ok(sameView(stage, await walk('d', 500)), 'the walk back reaches the starting point')
+})
+
+test('the dance follows a quiet Track, rhythmic hits and a return to quiet', async t => {
+  await enterHall([pulses('quiet.wav', 30), pulses('hits.wav', 20000)])
+  await turnTo(1159, 90)
+  await page.keyboard.down('q')
+  await page.keyboard.down('q') // auto-repeat must not stop the dance
+  await page.keyboard.up('q')
+  // Track the green exit sign above the Hall Entrance. Its lettering stays lit
+  // independently of the moving spots and the brightness of the New Year Tree.
+  async function signRow() {
+    const pixels = await frame('high')
+    let total = 0, weighted = 0
+    for (let y = 16; y <= 28; y++) {
+      for (let x = 36; x <= 43; x++) {
+        const i = (y * sampleSize.width + x) * 4
+        const green = Math.max(0, pixels[i + 1] - 50)
+        total += green
+        weighted += green * y
+      }
+    }
+    assert.ok(total > 0, 'exit sign in view')
+    return weighted / total
+  }
+  async function excursion() {
+    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+    await advance(900)
+    const rows = []
+    for (let i = 0; i < 7; i++) {
+      await advance(150)
+      rows.push(await signRow())
+    }
+    return Math.max(...rows) - Math.min(...rows)
+  }
+  const quiet = await excursion()
+  await page.keyboard.press('ArrowRight')
+  const hits = await excursion()
+  await page.keyboard.press('ArrowLeft')
+  const quietAgain = await excursion()
+  t.diagnostic(`Exit sign travel: ${[quiet, hits, quietAgain].map(n => n.toFixed(2)).join(' → ')}`)
+  assert.ok(Math.min(quiet, quietAgain) > 0.3, 'even a quiet Track has a visible sway')
+  assert.ok(hits > 1.5 * Math.max(quiet, quietAgain), 'stronger movement only during the rhythmic Track')
+})
+
 test('walk from the entrance up the Stage steps, look back across the hall and descend', async () => {
   await enterHall()
   const entrance = await frame()
@@ -678,6 +745,28 @@ test('the chair hint appears only when E can seat the Player', async () => {
   await page.keyboard.press('e')
   await advance(700)
   assert.ok(await hint.isHidden(), 'facing away from the chairs')
+})
+
+test('dancing keeps the view clear beside a free chair and leaves E available afterwards', async () => {
+  await enterHall()
+  const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
+  await walk('w', 4000)
+  await turnTo(100, 650)
+  assert.ok(await hint.isVisible())
+  await page.keyboard.press('q')
+  await advance(350)
+  assert.ok(await hint.isHidden())
+  await turnTo(100, 645)
+  assert.ok(await hint.isHidden(), 'looking at the seat during the dance')
+  await page.keyboard.press('q')
+  await advance(500)
+  assert.ok(await hint.isVisible())
+  await page.keyboard.press('e')
+  await advance(700)
+  const seated = await frame()
+  await page.keyboard.press('q')
+  await advance(400)
+  assert.ok(sameView(seated, await frame()), 'Q leaves the seated Player at rest')
 })
 
 test('looking just above a nearby backrest does not select the chair', async () => {
