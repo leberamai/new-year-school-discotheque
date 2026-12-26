@@ -118,7 +118,6 @@ footer {
   color: #e4eeff;
   text-shadow: 1px 1px 3px #000;
 }
-footer span { grid-column: span 3; }
 kbd {
   min-width: 3.6em;
   padding: 0 4px;

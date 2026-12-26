@@ -126,7 +126,7 @@ test('the controls and entry button stay in view with a long Playlist on a short
   await page.goto(server.resolvedUrls.local[0])
   await chooseTracks(Array.from({ length: 10 }, (_, i) => ({ ...doubleTap(), name: i + '.wav' })))
   const keys = page.getByLabel('Управление')
-  assert.deepEqual(await keys.locator('kbd').allTextContents(), ['WASD', 'Shift', 'Мышь', 'B', 'Esc', '← →', 'E'])
+  assert.deepEqual(await keys.locator('kbd').allTextContents(), ['WASD', 'Shift', 'Мышь', 'E', 'Esc', '← →'])
   for (const item of [keys, page.getByRole('button', { name: 'Войти в зал' })]) {
     const box = await item.boundingBox()
     assert.ok(box.y >= 0 && box.y + box.height <= 640)
