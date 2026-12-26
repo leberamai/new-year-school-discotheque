@@ -1,5 +1,5 @@
 import type { StereoLevels } from './sound'
-import { loadPlaylist, savePlaylist } from './playlist'
+import { loadPlaylist, savePlaylist, type PlaylistChange } from './playlist'
 
 // Check the actual file in the browser. Its extension and MIME type can both be wrong.
 function probeDuration(file: File): Promise<number | undefined> {
@@ -44,7 +44,7 @@ export function showMenu(onEnter: () => void) {
   const level = menu.querySelector('output')!
   const choose = menu.querySelector<HTMLButtonElement>('#choose')!
   const remember = menu.querySelector<HTMLInputElement>('#remember')!
-  const storage = menu.querySelector<HTMLElement>('.storage [role=status]')!
+  const storageStatus = menu.querySelector<HTMLElement>('.storage [role=status]')!
   const previous = menu.querySelector<HTMLButtonElement>('#previous')!
   const next = menu.querySelector<HTMLButtonElement>('#next')!
   const position = menu.querySelector<HTMLElement>('#position')!
@@ -58,37 +58,50 @@ export function showMenu(onEnter: () => void) {
   const audio = document.querySelector('audio')!
   const tracks: Track[] = []
   let current: Track | undefined
-  let checking = 0
+  let pendingTrackBatches = 0
   let saving = false
-  let dirty = false
+  let pendingChange: PlaylistChange | undefined
 
   function playlistChanged() {
-    if (remember.checked) requestSave()
+    if (remember.checked && pendingChange !== 'enable') requestChange('update')
   }
 
-  function requestSave() {
-    dirty = true
-    storage.classList.remove('error')
-    storage.textContent = remember.checked ? 'Сохранение…' : 'Удаление…'
+  function requestChange(change: PlaylistChange) {
+    pendingChange = change
+    storageStatus.classList.remove('error')
+    storageStatus.textContent = change === 'remove' ? 'Удаление…' : 'Сохранение…'
     void flushPlaylist()
   }
 
   async function flushPlaylist() {
     if (saving) return
     // Serialize edits and wait for the whole selection before replacing the saved order.
-    while (dirty && (!checking || !remember.checked)) {
+    while (pendingChange) {
+      const change = pendingChange
+      const removing = change === 'remove'
+      if (change === 'update' && pendingTrackBatches) return
       saving = true
-      dirty = false
-      const files = remember.checked ? tracks.filter(track => track.ready).map(track => track.file) : []
+      pendingChange = !removing && pendingTrackBatches ? 'update' : undefined
+      const files = removing || pendingTrackBatches ? [] : tracks.filter(track => track.ready).map(track => track.file)
       try {
-        await savePlaylist(files)
-        if (!dirty) storage.textContent = !remember.checked ? 'Копии удалены' : files.length ? 'Сохранено' : ''
+        const applied = await savePlaylist(change, files)
+        if (pendingChange) continue
+        if (!applied) {
+          remember.checked = false
+          storageStatus.textContent = 'Сохранение отключено'
+        } else if (removing) storageStatus.textContent = 'Копии удалены'
+        else if (files.length < tracks.length) storageStatus.textContent = `Сохранено ${files.length} из ${tracks.length}`
+        else storageStatus.textContent = files.length ? 'Сохранено' : ''
       } catch {
-        if (!dirty) {
-          storage.classList.add('error')
-          storage.textContent = remember.checked
-            ? 'Не удалось сохранить изменения. Музыка доступна в этом сеансе.'
-            : 'Не удалось удалить копии. Очистите данные сайта в браузере.'
+        if (change === 'enable' && remember.checked) {
+          remember.checked = false
+          pendingChange = undefined
+        }
+        if (!pendingChange) {
+          storageStatus.classList.add('error')
+          storageStatus.textContent = removing
+            ? 'Не удалось удалить копии. Очистите данные сайта в браузере.'
+            : 'Не удалось сохранить изменения. Музыка доступна в этом сеансе.'
         }
       } finally {
         saving = false
@@ -165,16 +178,16 @@ export function showMenu(onEnter: () => void) {
     playlistChanged()
   }
 
-  remember.onchange = requestSave
+  remember.onchange = () => requestChange(remember.checked ? 'enable' : 'remove')
 
   async function restore() {
     try {
       const files = await loadPlaylist()
-      remember.checked = files.length > 0
-      void addTracks(files)
+      remember.checked = files !== undefined
+      if (files) void addTracks(files)
     } catch {
-      storage.classList.add('error')
-      storage.textContent = 'Хранилище недоступно. Выберите музыку для этого сеанса.'
+      storageStatus.classList.add('error')
+      storageStatus.textContent = 'Хранилище недоступно. Выберите музыку для этого сеанса.'
     } finally {
       choose.disabled = remember.disabled = false
     }
@@ -205,7 +218,7 @@ export function showMenu(onEnter: () => void) {
     })
     tracks.push(...added)
     updateOrder()
-    checking++
+    pendingTrackBatches++
     for (const track of added) {
       if (!track.row.isConnected) continue
       track.duration = await probeDuration(track.file)
@@ -213,7 +226,7 @@ export function showMenu(onEnter: () => void) {
       updateTrackDisplay()
       updateControls()
     }
-    checking--
+    pendingTrackBatches--
     void flushPlaylist()
   }
 

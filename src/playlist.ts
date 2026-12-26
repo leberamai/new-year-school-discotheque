@@ -9,7 +9,8 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
-export async function loadPlaylist(): Promise<File[]> {
+// An empty Playlist still carries consent. Removing the record revokes it.
+export async function loadPlaylist(): Promise<File[] | undefined> {
   const db = await openDatabase()
   const request = db.transaction(storeName).objectStore(storeName).get('tracks')
   db.close()
@@ -17,20 +18,31 @@ export async function loadPlaylist(): Promise<File[]> {
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {
       const files = request.result
-      resolve(Array.isArray(files) ? files.filter(file => file instanceof File) : [])
+      resolve(Array.isArray(files) ? files.filter(file => file instanceof File) : undefined)
     }
   })
 }
 
-export async function savePlaylist(files: File[]): Promise<void> {
+export type PlaylistChange = 'enable' | 'update' | 'remove'
+
+export async function savePlaylist(change: PlaylistChange, files: File[]): Promise<boolean> {
   const db = await openDatabase()
   const transaction = db.transaction(storeName, 'readwrite')
   db.close()
   const store = transaction.objectStore(storeName)
-  if (files.length) store.put(files, 'tracks')
-  else store.clear()
+  let applied = true
+  if (change === 'remove') store.clear()
+  else if (change === 'enable') store.put(files, 'tracks')
+  else {
+    // Check and write atomically. A stale tab cannot recreate a deleted Playlist.
+    const consent = store.getKey('tracks')
+    consent.onsuccess = () => {
+      if (consent.result === undefined) applied = false
+      else store.put(files, 'tracks')
+    }
+  }
   return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve()
+    transaction.oncomplete = () => resolve(applied)
     transaction.onabort = () => reject(transaction.error)
   })
 }

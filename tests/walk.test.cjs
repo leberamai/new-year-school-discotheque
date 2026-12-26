@@ -11,11 +11,12 @@ before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
   const channel = process.env.BROWSER_CHANNEL ?? (existsSync(chromium.executablePath()) ? undefined : 'chrome')
   browser = await chromium.launch({ channel })
-  page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },
     // Keep mouse coordinates unchanged while software rendering fewer pixels on the runner.
     deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.25 : 1,
   })
+  page = await context.newPage()
   const start = new Date('2026-12-28T18:00:00Z')
   await page.clock.install({ time: start })
   await page.clock.pauseAt(new Date(start.getTime() + 1000))
@@ -133,14 +134,19 @@ test('the controls and entry button stay in view with a long Playlist on a short
   }
 })
 
-test('a mixed Playlist plays local Tracks in order only after entry, without network traffic', async t => {
-  await page.goto(server.resolvedUrls.local[0])
+function recordNetworkRequests(t) {
   const requests = []
   const record = request => {
     if (!request.url().startsWith('blob:')) requests.push(request.url())
   }
   page.on('request', record)
   t.after(() => page.off('request', record))
+  return requests
+}
+
+test('a mixed Playlist plays local Tracks in order only after entry, without network traffic', async t => {
+  await page.goto(server.resolvedUrls.local[0])
+  const requests = recordNetworkRequests(t)
   const track = (name, mimeType) => ({ name, mimeType, buffer: readFileSync('tests/fixtures/' + name) })
   await chooseTracks([invalid, track('tap.wav', 'audio/wav'), track('rustle.wav', 'video/webm')])
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
@@ -180,6 +186,11 @@ async function playing(seconds) {
   }, seconds, { timeout: 1000 })
 }
 
+async function reloadAndWaitForPlaylist() {
+  await page.reload()
+  await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
+}
+
 async function clearSiteData() {
   const session = await page.context().newCDPSession(page)
   await session.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'all' })
@@ -194,24 +205,18 @@ test('the Playlist returns with playable local copies only after the Player opts
   const files = ['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav']
   await chooseTracks(files)
   await page.getByText('Готов').nth(1).waitFor()
-  await page.reload()
-  await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
+  await reloadAndWaitForPlaylist()
   assert.equal(await page.getByRole('listitem').count(), 0)
   assert.ok(await enter.isDisabled())
   assert.ok(await remember.isVisible())
   assert.ok(!await remember.isChecked())
 
-  const requests = []
-  const record = request => {
-    if (!request.url().startsWith('blob:')) requests.push(request.url())
-  }
-  page.on('request', record)
-  t.after(() => page.off('request', record))
+  const requests = recordNetworkRequests(t)
   await chooseTracks([invalid])
   await chooseTracks(files)
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
   await remember.check()
-  await page.getByText('Сохранено', { exact: true }).waitFor({ timeout: 5000 })
+  await page.getByText('Сохранено 2 из 3').waitFor({ timeout: 5000 })
   assert.deepEqual(requests, [])
   await page.reload()
   await page.getByText('Готов').nth(1).waitFor({ timeout: 5000 })
@@ -240,15 +245,33 @@ test('remembering follows Playlist edits until the Player removes the browser co
   await page.getByRole('button', { name: 'Поднять double.wav' }).click()
   await page.getByRole('button', { name: 'Удалить tap.wav' }).click()
   await saved.waitFor({ timeout: 5000 })
-  await page.reload()
-  await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
+  await reloadAndWaitForPlaylist()
   assert.deepEqual(await page.getByRole('listitem').locator('span').allTextContents(), ['double.wav', 'rustle.wav'])
   await remember.uncheck()
   await page.getByText('Копии удалены').waitFor({ timeout: 5000 })
   await page.getByRole('button', { name: 'Войти в зал' }).click()
   await playing(2.8)
-  await page.reload()
-  await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
+  await reloadAndWaitForPlaylist()
+  assert.ok(!await remember.isChecked())
+  assert.equal(await page.getByRole('listitem').count(), 0)
+})
+
+test('editing in another tab cannot restore copies after consent is withdrawn', async t => {
+  t.after(clearSiteData)
+  await page.goto(server.resolvedUrls.local[0])
+  const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
+  await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+  await remember.check()
+  await page.getByText('Сохранено', { exact: true }).waitFor({ timeout: 5000 })
+  const other = await page.context().newPage()
+  t.after(() => other.close())
+  await other.goto(page.url())
+  await other.getByText('Готов').nth(1).waitFor()
+  await remember.uncheck()
+  await page.getByText('Копии удалены').waitFor({ timeout: 5000 })
+  await other.getByRole('button', { name: 'Поднять rustle.wav' }).click()
+  await other.getByRole('checkbox', { checked: false }).waitFor({ timeout: 5000 })
+  await reloadAndWaitForPlaylist()
   assert.ok(!await remember.isChecked())
   assert.equal(await page.getByRole('listitem').count(), 0)
 })
@@ -280,8 +303,7 @@ test('clearing site data resets consent and requires a playable Track again', as
   await chooseTracks('tests/fixtures/tap.wav')
   await page.getByText('Сохранено', { exact: true }).waitFor({ timeout: 5000 })
   await clearSiteData()
-  await page.reload()
-  await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
+  await reloadAndWaitForPlaylist()
   assert.ok(!await remember.isChecked())
   assert.ok(await enter.isDisabled())
   await chooseTracks([invalid])
