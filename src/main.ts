@@ -39,6 +39,7 @@ const { openMenu, updateMeters } = showMenu(() => {
   renderer.render(scene, camera)
 })
 const walk = setupWalk(canvas, camera, openMenu)
+scene.add(walk.cameraRig)
 
 // Keep the room moving at rest. Follow camera input at full frame rate.
 let lastFrame = 0

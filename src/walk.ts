@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
+import { Group, MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { chairClearance, eyeHeight, hall, playerRadius, type Seat } from './layout'
 import { lookForChair, sitDown, standUp } from './seating'
 
@@ -9,6 +9,10 @@ const sensitivity = 0.003
 
 export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: () => void) {
   camera.rotation.reorder('YXZ')
+  // Move only the view sideways. Walking, seating and sound keep the Player's position.
+  const cameraRig = new Group()
+  cameraRig.add(camera)
+  const danceRight = new Vector3()
   const keys = new Set<string>()
   const velocity = new Vector3()
   const velocityDelta = new Vector3()
@@ -27,6 +31,8 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
   const hint = document.querySelector<HTMLElement>('#chair-hint')!
+  const danceHint = document.querySelector<HTMLElement>('#dance-hint')!
+  let danceStarted = 0
   let recheckChair = false
   function updateHint() {
     const standing = active && !dancing && !seat && !transition
@@ -40,6 +46,10 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     if (event.code === 'Escape') return pause()
     if (event.code === 'KeyQ' && !event.repeat && !seat && !transition) {
       dancing = !dancing
+      danceHint.hidden = !dancing
+      danceStarted = performance.now()
+      // The feet stay planted even when the Player turns to look around.
+      if (dancing && danceBlend === 0) danceRight.set(1, 0, 0).applyAxisAngle(up, camera.rotation.y)
       stopWalking()
       updateHint()
       return
@@ -56,6 +66,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
         stopWalking()
         bob = 0
         danceBlend = 0
+        cameraRig.position.set(0, 0, 0)
         camera.rotation.z = 0
         transition = sitDown(camera, seat)
         updateHint()
@@ -74,6 +85,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   function pause() {
     if (!active) return
     active = false
+    danceHint.hidden = true
     updateHint()
     stopWalking()
     if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -116,6 +128,11 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     if (!active) return false
     const seconds = MathUtils.clamp((time - lastTime) / 1000, 0, 0.1)
     lastTime = time
+    if (!danceHint.hidden) {
+      const elapsed = time - danceStarted
+      danceHint.style.opacity = String(MathUtils.smoothstep(elapsed, 0, 200) * (1 - MathUtils.smoothstep(elapsed, 2400, 3000)))
+      danceHint.hidden = elapsed >= 3000
+    }
     if (seat || transition) {
       const changed = !!transition || turned
       if (transition) {
@@ -176,9 +193,10 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       dip = MathUtils.damp(dip, music.beat, 15, seconds)
       rebound = MathUtils.damp(rebound, music.beat, 5, seconds)
       const accent = 0.065 * rebound - 0.075 * dip
-      const sway = (0.011 + 0.013 * energy + 0.008 * dip) * Math.sin(dancePhase)
+      const sway = blend * Math.sin(dancePhase)
       const bounce = (0.021 + 0.045 * energy) * Math.cos(2 * dancePhase)
-      camera.rotation.z = blend * sway
+      cameraRig.position.copy(danceRight).multiplyScalar(-sway * (0.03 + 0.02 * energy))
+      camera.rotation.z = sway * (0.011 + 0.013 * energy + 0.008 * dip)
       camera.position.y = height + stageHeight(camera.position.z) + bob + blend * (bounce + accent)
       if (walking || turned || recheckChair) updateHint()
     }
@@ -191,7 +209,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     lastTime = performance.now()
     void lockPointer()
   }
-  return { resume, update }
+  return { resume, update, cameraRig }
 }
 
 const { chairs, rearRiser, desk, stage, speakers, piano } = hall

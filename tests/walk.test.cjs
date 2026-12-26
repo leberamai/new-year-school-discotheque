@@ -601,20 +601,42 @@ test('Q toggles dancing in place without losing mouse look or changing the next 
 
 // Track the green exit sign above the Hall Entrance. Its lettering stays lit
 // independently of the moving spots and the brightness of the New Year Tree.
-async function signRow() {
+async function signPosition() {
   const pixels = await frame('high')
-  let total = 0, weighted = 0
+  let total = 0, column = 0, row = 0
   for (let y = 16; y <= 28; y++) {
-    for (let x = 36; x <= 43; x++) {
+    for (let x = 33; x <= 46; x++) {
       const i = (y * sampleSize.width + x) * 4
       const green = Math.max(0, pixels[i + 1] - 50)
       total += green
-      weighted += green * y
+      column += green * x
+      row += green * y
     }
   }
   assert.ok(total > 0, 'exit sign in view')
-  return weighted / total
+  return { x: column / total, y: row / total }
 }
+
+async function signRow() {
+  return (await signPosition()).y
+}
+
+test('the Player shifts weight to both sides while dancing and settles back in the centre', async t => {
+  await enterHall([pulses('quiet.wav', 100, 30)])
+  await turnTo(1159, 90)
+  const centre = (await signPosition()).x
+  await page.keyboard.press('q')
+  await advance(500)
+  const first = (await signPosition()).x
+  await advance(1000)
+  const second = (await signPosition()).x
+  await page.keyboard.press('q')
+  await advance(500)
+  const stopped = (await signPosition()).x
+  t.diagnostic(`Exit sign column: ${[centre, first, second, stopped].map(n => n.toFixed(2)).join(' → ')}`)
+  assert.ok(Math.min(first, second) < centre - 0.45 && Math.max(first, second) > centre + 0.45)
+  assert.ok(Math.abs(stopped - centre) < 0.15)
+})
 
 test('a bass attack adds a distinct dip that releases during the held note', async t => {
   await enterHall([pulses('mid.wav', 20000, 30, 1000), pulses('bass.wav', 20000, 30)])
@@ -775,7 +797,29 @@ test('the chair hint appears only when E can seat the Player', async () => {
   assert.ok(await hint.isHidden(), 'facing away from the chairs')
 })
 
-test('dancing keeps the view clear beside a free chair and leaves E available afterwards', async () => {
+test('the reminder to press Q again disappears during the dance, on stopping and in the menu', async () => {
+  await enterHall()
+  const reminder = page.getByRole('status').filter({ hasText: 'прекратить танец' })
+  assert.ok(await reminder.isHidden())
+  await page.keyboard.press('q')
+  await advance(400)
+  assert.ok(await reminder.isVisible())
+  assert.equal(await reminder.locator('kbd').innerText(), 'Q')
+  await page.clock.fastForward(3500)
+  assert.ok(await reminder.isHidden(), 'the view clears while the Player keeps dancing')
+  await page.keyboard.press('q')
+  await page.keyboard.press('q')
+  await advance(400)
+  assert.ok(await reminder.isVisible())
+  await page.keyboard.press('q')
+  assert.ok(await reminder.isHidden())
+  await page.keyboard.press('q')
+  await advance(400)
+  await page.keyboard.press('Escape')
+  assert.ok(await reminder.isHidden())
+})
+
+test('dancing hides the chair hint and leaves E available afterwards', async () => {
   await enterHall([pulses('quiet.wav', 100, 30)])
   const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
   await approachChair('windows')
