@@ -258,10 +258,10 @@ async function hold(key, milliseconds) {
   await page.keyboard.up(key)
 }
 
-async function walk(key, milliseconds) {
+async function walk(key, milliseconds, smoothing) {
   await hold(key, milliseconds)
   await advance(500) // Compare positions only after braking.
-  return frame()
+  return frame(smoothing)
 }
 
 // Advance the browser in small frames, independent of the test machine's GPU speed.
@@ -599,6 +599,29 @@ test('the chair row stops a sideways step before the wall but leaves the entranc
   assert.ok(difference(along, await walk('d', 300)) > 3, 'reached the entrance door')
 })
 
+test('the New Year Tree twinkles and casts changing warm light onto the Dance Floor after entry', async () => {
+  await enterHall()
+  const first = await frame('high')
+  await advance(650)
+  const middle = await frame('high')
+  await advance(650)
+  const later = await frame('high')
+  // From the Hall Entrance, the tree is left of the windows, above its reflection.
+  let bulbs = 0, floor = 0
+  for (let y = 10; y < 42; y++) {
+    for (let x = 11; x < 24; x++) {
+      const i = (y * 80 + x) * 4
+      const bright = [first, middle, later].reduce((a, b) => a[i] > b[i] ? a : b)
+      const change = bright[i] - Math.min(first[i], middle[i], later[i])
+      if (bright[i] < bright[i + 2] + 40) continue
+      if (y < 32 && change > 15) bulbs++
+      if (y >= 35 && change > 5) floor++
+    }
+  }
+  assert.ok(bulbs >= 6, `expected twinkling lights, saw ${bulbs} changing samples`)
+  assert.ok(floor >= 10, `expected warm spill below the tree, saw ${floor} changing samples`)
+})
+
 test('the New Year Tree blocks a direct approach and allows a diagonal step along its edge', async () => {
   await enterHall()
   await turnTo(635, 460)
@@ -711,7 +734,8 @@ for (const { pace, quick, speed, brakingMs } of [
   test(`${pace} around the New Year Tree and up and down the Rear Riser`, async () => {
     await enterHall()
     await turnTo(635, 490)
-    const entrance = await frame()
+    // Average the fine floorboards before comparing the two ends of the route.
+    const entrance = await frame('high')
     if (quick) {
       await page.keyboard.press('KeyB')
       await page.keyboard.down('Shift')
@@ -744,8 +768,8 @@ for (const { pace, quick, speed, brakingMs } of [
     await walk('w', duration(1.28))
     await walk('d', duration(3))
     await walk('w', duration(10.2))
-    const back = await walk('d', duration(1.8))
+    const back = await walk('d', duration(1.8), 'high')
     if (quick) await page.keyboard.up('Shift')
-    assert.ok(difference(entrance, back) < 2, 'returned on the door side')
+    assert.ok(sameView(entrance, back), 'returned on the door side')
   })
 }

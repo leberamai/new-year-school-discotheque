@@ -13,7 +13,7 @@ if (!context) {
 
 const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
-const { garland, updateSnow, updateLights } = buildHall(scene)
+const { updateTree, updateSnow, updateLights } = buildHall(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
 camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
 camera.lookAt(0, 1.45, -2.55 * hallScale)
@@ -28,6 +28,7 @@ function resize() {
 
 window.addEventListener('resize', resize)
 updateLights(0, 0)
+updateTree(0)
 resize()
 
 // Tap the existing player once. Track changes reuse the same audio element.
@@ -47,12 +48,10 @@ audio.addEventListener('playing', async () => {
 }, { once: true })
 
 const openMenu = showMenu(() => {
-  garland.material.opacity = 1
   walk.resume()
   renderer.render(scene, camera)
 })
 const walk = setupWalk(canvas, camera, openMenu)
-const menu = document.querySelector('main')!
 
 // Keep the room moving at rest. Follow camera input at full frame rate.
 let lastFrame = 0
@@ -65,7 +64,7 @@ function animate(time: number) {
     updateLights(time / 1000, level)
     lastFrame = time
     updateSnow(time / 1000)
-    if (!menu.hidden) garland.material.opacity = 0.72 + 0.28 * Math.cos(time / 420)
+    updateTree(time / 1000)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(animate)

@@ -1,88 +1,213 @@
 import {
-  BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute,
-  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhongMaterial, PlaneGeometry, Points,
-  PointsMaterial, Shape, SphereGeometry, type Group,
+  AdditiveBlending, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide,
+  Float32BufferAttribute, type Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  MeshMatcapMaterial, MeshPhongMaterial, PointLight, Points, PointsMaterial, SphereGeometry,
+  Sprite, SpriteMaterial, type Texture, TubeGeometry, Vector3,
 } from 'three'
 import { hallScale, model } from './layout'
-import { glow } from './surfaces'
+import { addSpruce, branchRadius } from './spruce'
+import { glow, paint } from './surfaces'
 
-export function addNewYearTree(room: Group) {
-  const trunk = new Mesh(new CylinderGeometry(0.14, 0.2, 0.55), new MeshPhongMaterial({ color: 0x654232 }))
-  trunk.position.y = 0.275
-  const treeStand = new Mesh(new CylinderGeometry(0.32, 0.48, 0.27, 16), new MeshPhongMaterial({ color: 0xab4839 }))
-  treeStand.position.y = 0.135
-  const shadow = new Mesh(new PlaneGeometry(4.2, 4.2), new MeshBasicMaterial({
-    map: glow(), color: 0x10091a, transparent: true, opacity: 0.92, depthWrite: false,
-  }))
-  shadow.position.y = 0.005
-  shadow.rotation.x = -Math.PI / 2
-  shadow.renderOrder = 2
-  room.add(trunk, treeStand, shadow)
+const turn = 2 * Math.PI
 
-  const lights: number[] = []
+function onTree(angle: number, y: number, offset = 0) {
+  const r = Math.min(model.treeRadius - 0.02, branchRadius(y) + offset)
+  return new Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r)
+}
+
+// A small sphere map gives the glass and foil a shared reflection of windows,
+// varnished boards and pinpoints of light without another render of the hall.
+function silver() {
+  return paint(256, 256, ctx => {
+    const room = ctx.createLinearGradient(0, 0, 0, 256)
+    for (const [y, color] of [
+      [0, '#f2ca91'], [0.16, '#57445c'], [0.4, '#aaa5ca'], [0.52, '#443445'],
+      [0.56, '#25162d'], [0.74, '#e99554'], [0.92, '#5a3350'], [1, '#ffdeac'],
+    ] as const) room.addColorStop(y, color)
+    ctx.fillStyle = room
+    ctx.fillRect(0, 0, 256, 256)
+    const edge = ctx.createRadialGradient(89, 76, 9, 128, 128, 129)
+    edge.addColorStop(0, '#ffffffee')
+    edge.addColorStop(0.24, '#fff6e84f')
+    edge.addColorStop(0.75, '#19081177')
+    edge.addColorStop(0.95, '#130617ac')
+    edge.addColorStop(1, '#ffddb3')
+    ctx.fillStyle = edge
+    ctx.fillRect(0, 0, 256, 256)
+    ctx.fillStyle = '#dae8ff'
+    for (let i = 0; i < 4; i++) ctx.fillRect(36 + i * 12, 68 + i * 2, 9, 36)
+    for (let i = 0; i < 36; i++) {
+      ctx.beginPath()
+      ctx.fillStyle = i % 3 ? '#fff3b5' : '#ff9729'
+      ctx.arc(128 + Math.sin(i * 5) * 106, 118 + Math.cos(i * 3.8) * 66, i % 6 + 1, 0, turn)
+      ctx.fill()
+    }
+  })
+}
+
+function addOrnaments(room: Group, matcap: Texture) {
+  const palette = [0xff243a, 0xffba36, 0xfff0cf, 0xee3059, 0x54abf0, 0xff942a].map(hex => new Color(hex))
+  const sizes = [16, 14, 12, 10, 8, 6, 4]
+  const hangers: Vector3[] = []
+  const total = sizes.reduce((sum, n) => sum + n)
+  const glass = new InstancedMesh(new SphereGeometry(1, 20, 14), new MeshMatcapMaterial({ matcap }), total)
+  const brass = new MeshMatcapMaterial({ matcap, color: 0xffc860 })
+  const caps = new InstancedMesh(new CylinderGeometry(0.014, 0.018, 0.023, 9), brass, total)
+  const threads = new InstancedMesh(new CylinderGeometry(0.002, 0.002, 0.105, 4), brass, total)
+  let index = 0
+  sizes.forEach((count, row) => {
+    for (let i = 0; i < count; i++) {
+      const angle = row * 2.39 + turn * (i + 0.1 * Math.sin(index * 12)) / count
+      const y = 0.41 + row * 0.37 + 0.07 * Math.sin(i * 5 + row)
+      const p = onTree(angle, y, -0.01)
+      const r = 0.05 + (index % 3) * 0.009
+      const drop = index % 4 === 1
+      const width = drop ? r * 0.7 : r
+      const height = drop ? r * 1.6 : r
+      glass.setMatrixAt(index, new Matrix4().makeScale(width, height, width).setPosition(p))
+      glass.setColorAt(index, palette[(index + row) % palette.length])
+      caps.setMatrixAt(index, new Matrix4().makeTranslation(p.x, p.y + height, p.z))
+      threads.setMatrixAt(index++, new Matrix4().makeTranslation(p.x, p.y + height + 0.06, p.z))
+      hangers.push(new Vector3(p.x, y + height + 0.11, p.z))
+    }
+  })
+  room.add(glass, caps, threads)
+  return hangers
+}
+
+function addTinsel(room: Group, matcap: Texture) {
+  const vertices: number[] = []
   const colors: number[] = []
-  const ornaments = new InstancedMesh(new SphereGeometry(1, 12, 8), new MeshPhongMaterial({
-    shininess: 60, specular: 0xffddb0,
-  }), 54)
-  let count = 0
-  for (let tier = 0; tier < 6; tier++) {
-    const radius = model.treeRadius - tier * 0.18
-    const tierBaseY = 0.27 + tier * 0.41
-    const height = 1.18 - tier * 0.064
-    const branches = new ConeGeometry(radius, height, 64, 1, true)
-    const positions = branches.attributes.position
-    for (let i = 0; i < positions.count; i++) {
-      if (positions.getY(i) > 0) continue
-      const scale = i % 2 ? 0.91 : 1
-      positions.setXYZ(i, positions.getX(i) * scale, -height / 2 + (i % 2) * 0.07, positions.getZ(i) * scale)
-    }
-    branches.computeVertexNormals()
-    const layer = new Mesh(branches, new MeshPhongMaterial({
-      color: tier % 2 ? 0x17604b : 0x145640, side: DoubleSide,
-    }))
-    layer.position.y = tierBaseY + height / 2
-    layer.rotation.y = tier * 0.45
-    room.add(layer)
+  const indices: number[] = []
+  function strip(p: Vector3, width: number, angle: number, tint: Color, start: boolean) {
+    const n = vertices.length / 3
+    const dx = width * Math.cos(angle) / 2
+    const dz = width * Math.sin(angle) / 2
+    vertices.push(p.x - dx, p.y, p.z - dz, p.x + dx, p.y, p.z + dz)
+    colors.push(...tint.toArray(), ...tint.toArray())
+    if (!start) indices.push(n - 2, n - 1, n, n, n - 1, n + 1)
+  }
 
-    function onBranch(angle: number, rise: number): [number, number, number] {
-      const r = radius * (1 - rise / height) + 0.025
-      return [Math.cos(angle) * r, tierBaseY + rise, Math.sin(angle) * r]
-    }
-    const bulbCount = 42 - tier * 5
-    for (let i = 0; i < bulbCount; i++) {
-      const angle = i / bulbCount * Math.PI * 2 + tier
-      const rise = 0.14 + Math.cos(angle * 5 + tier) * 0.085
-      lights.push(...onBranch(angle, rise))
-      const color = [0xffc550, 0xff6438, 0xffec96, 0x52cfff, 0xffab38][i % 5]
-      colors.push(...new Color(color).toArray())
-    }
-    for (let i = 0; i < 14 - tier * 2; i++) {
-      const angle = i / (14 - tier * 2) * Math.PI * 2 + tier * 2.6
-      const size = 0.055 + (i % 3) * 0.012
-      ornaments.setMatrixAt(count, new Matrix4().makeScale(size, size, size)
-        .setPosition(...onBranch(angle, 0.31)))
-      ornaments.setColorAt(count++, new Color([0xffb82b, 0xe72132, 0xffe7ab][i % 3]))
+  // Long twisted foil strands, tied in small bunches at different heights.
+  const foil = new Color(0xfffaff)
+  for (let i = 0; i < 28; i++) {
+    const angle = i * 2.4
+    const top = 0.97 + (i % 5) * 0.46
+    for (let j = 0; j < 5; j++) {
+      const length = 0.43 + 0.36 * Math.abs(Math.sin(i + j * 7))
+      for (let k = 0; k <= 15; k++) {
+        const t = k / 15
+        const a = angle + (j - 2) * (0.015 + t * 0.02) + 0.012 * Math.sin(t * 8 + i)
+        const p = onTree(a, top - t * length, 0.042 + 0.013 * Math.sin(k + j))
+        strip(p, 0.012, a + k * 0.47 + j, foil, k === 0)
+      }
     }
   }
-  const bulbs = new BufferGeometry()
-  bulbs.setAttribute('position', new Float32BufferAttribute(lights, 3))
-  bulbs.setAttribute('color', new Float32BufferAttribute(colors, 3))
-  const garland = new Points(bulbs, new PointsMaterial({
-    size: 0.38 * hallScale, map: glow(), transparent: true, depthWrite: false, vertexColors: true,
-  }))
-  room.add(ornaments, garland)
 
-  const star = new Shape()
-  for (let i = 0; i < 10; i++) {
-    const a = i * Math.PI / 5
-    const r = i % 2 ? 0.074 : 0.17
-    if (!i) star.moveTo(0, r)
-    else star.lineTo(Math.sin(a) * r, Math.cos(a) * r)
+  // Short foil fringe along the scallops of each coloured garland.
+  const bands = [0xffbc39, 0xffde95, 0xdedfff, 0xff2439, 0xffbd4c, 0xe71f31]
+  bands.forEach((color, row) => {
+    const y = 0.61 + row * 0.42
+    const count = Math.round(turn * branchRadius(y) / 0.003)
+    const tint = new Color(color)
+    for (let i = 0; i < count; i++) {
+      const angle = turn * i / count
+      const p = onTree(angle, y + 0.115 * Math.cos(angle * (6 - Math.floor(row / 2)) + row), 0.036)
+      const twist = i * 2.4
+      const d = new Vector3(Math.cos(angle) * Math.cos(twist), Math.sin(twist), Math.sin(angle) * Math.cos(twist))
+      d.multiplyScalar(0.034 + 0.015 * Math.sin(i * 31))
+      strip(p.clone().sub(d), 0.009, angle + 1.57, tint, true)
+      strip(p.add(d), 0.006, angle + 1.57 + Math.sin(i), tint, false)
+    }
+  })
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  room.add(new Mesh(geometry, new MeshMatcapMaterial({ matcap, side: DoubleSide, vertexColors: true })))
+}
+
+function addStar(room: Group) {
+  const positions: number[] = [], colors: number[] = []
+  const rim = Array.from({ length: 10 }, (_, i) => {
+    const r = i % 2 ? 0.076 : 0.17
+    return [Math.sin(i * Math.PI / 5) * r, Math.cos(i * Math.PI / 5) * r, 0]
+  })
+  for (const side of [-1, 1]) {
+    rim.forEach((point, i) => {
+      positions.push(0, 0, side * 0.065, ...point, ...rim[(i + 1) % rim.length])
+      colors.push(1, 0.78, 0.12, ...new Color(i % 2 ? 0xa40e03 : 0xff6309).toArray(), 0.67, 0.018, 0)
+    })
   }
-  const topper = new Mesh(new ExtrudeGeometry(star, { depth: 0.035, bevelEnabled: false }),
-    new MeshBasicMaterial({ color: 0xff7036 }))
+  const star = new BufferGeometry()
+  star.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  star.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  const topper = new Mesh(star, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }))
   topper.position.y = 3.18
   topper.rotation.y = -Math.PI / 4
-  room.add(topper)
-  return garland
+  const aura = new Sprite(new SpriteMaterial({
+    map: glow(), color: 0xff4812, opacity: 0.54, depthWrite: false, blending: AdditiveBlending,
+  }))
+  aura.scale.setScalar(0.77)
+  aura.position.copy(topper.position)
+  room.add(topper, aura)
+}
+
+function addGarland(room: Group) {
+  const circuits = Array.from({ length: 3 }, () => ({ lights: [] as number[], colors: [] as number[] }))
+  const palette = [0xffb328, 0xff3620, 0xffda65, 0x45ffad, 0xff8b16, 0x55cdff, 0xffcb52]
+  const wire = []
+  for (let i = 0; i <= 240; i++) {
+    const angle = turn * 6.5 * i / 240
+    const y = 0.32 + 2.69 * i / 240 + Math.sin(angle * 3) * 0.064
+    wire.push(onTree(angle, y, 0.018))
+  }
+  const path = new CatmullRomCurve3(wire)
+  room.add(new Mesh(new TubeGeometry(path, 420, 0.004, 4), new MeshPhongMaterial({ color: 0x433120 })))
+  const sockets = path.getSpacedPoints(154)
+  const bulbs = new InstancedMesh(new SphereGeometry(0.013, 8, 6), new MeshBasicMaterial(), sockets.length)
+  sockets.forEach((p, i) => {
+    const { lights, colors } = circuits[i % circuits.length]
+    const color = new Color(palette[i % palette.length])
+    p.y -= 0.012
+    bulbs.setMatrixAt(i, new Matrix4().makeTranslation(p.x, p.y, p.z))
+    bulbs.setColorAt(i, color)
+    lights.push(p.x * 1.025, p.y, p.z * 1.025)
+    colors.push(...color.toArray())
+  })
+  room.add(bulbs)
+  const halo = glow()
+  const strings = circuits.map(({ lights, colors }) => {
+    const glows = new BufferGeometry()
+    glows.setAttribute('position', new Float32BufferAttribute(lights, 3))
+    glows.setAttribute('color', new Float32BufferAttribute(colors, 3))
+    const garland = new Points(glows, new PointsMaterial({
+      size: 0.38 * hallScale, map: halo, transparent: true, blending: AdditiveBlending,
+      depthWrite: false, vertexColors: true,
+    }))
+    room.add(garland)
+    return garland.material
+  })
+  const warm = new PointLight(0xff9239, 0, 1.7 * hallScale)
+  const gold = new PointLight(0xffb248, 0, 1.7 * hallScale)
+  warm.position.set(0.96, 0.52, -0.63)
+  gold.position.set(-0.96, 0.52, 0.63)
+  room.add(warm, gold)
+  return (seconds: number) => {
+    strings.forEach((string, i) => {
+      string.opacity = 0.63 + 0.37 * Math.cos(3.2 * seconds + i * turn / strings.length)
+    })
+    warm.intensity = (0.24 + 0.85 * strings[0].opacity) * hallScale ** 2
+    gold.intensity = (0.24 + 0.85 * strings[1].opacity) * hallScale ** 2
+  }
+}
+
+export function addNewYearTree(room: Group) {
+  const matcap = silver()
+  const hangers = addOrnaments(room, matcap)
+  addSpruce(room, hangers)
+  addTinsel(room, matcap)
+  addStar(room)
+  return addGarland(room)
 }

@@ -43,8 +43,8 @@ export function buildHall(scene: Scene) {
     room.add(lamp)
   }
   scene.add(new HemisphereLight(0xabbfff, 0xedb7a0, 0.255))
-  light(0, 1.45, -1.65, 0xff9740, 3.15, 6)
-  light(0, 1.4, 1.8, 0xffb248, 3.15, 6)
+  light(0, 1.45, -1.65, 0xff9740, 1.85, 6)
+  light(0, 1.4, 1.8, 0xffb248, 1.85, 6)
   light(4, 2.1, -2, 0xffac78, 1.35, 6)
   light(2.5, 1.7, 7, 0x819de7, 1.65, 8)
   light(-1, 1.8, -6, 0xffb384, 1.1, 7)
@@ -176,5 +176,5 @@ export function buildHall(scene: Scene) {
   contacts.forEach((matrix, i) => shadows.setMatrixAt(i, matrix))
   shadows.renderOrder = 2
   room.add(shadows)
-  return { garland: addNewYearTree(room), updateSnow, updateLights: addDiscoLights(room) }
+  return { updateTree: addNewYearTree(room), updateSnow, updateLights: addDiscoLights(room) }
 }
