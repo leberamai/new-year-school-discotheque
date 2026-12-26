@@ -1,23 +1,32 @@
 // Check the actual file in the browser. Its extension and MIME type can both be wrong.
-function canPlay(file: File): Promise<boolean> {
+function probeDuration(file: File): Promise<number | undefined> {
   return new Promise(resolve => {
     const probe = document.createElement('video')
     probe.preload = 'auto'
     const url = URL.createObjectURL(file)
-    function finish(ready: boolean) {
+    function finish(seconds?: number) {
       probe.oncanplay = probe.onerror = null
       probe.removeAttribute('src')
       probe.load()
       URL.revokeObjectURL(url)
-      resolve(ready)
+      resolve(seconds)
     }
-    probe.oncanplay = () => finish(probe.videoWidth === 0)
-    probe.onerror = () => finish(false)
+    probe.oncanplay = () => finish(probe.videoWidth === 0 ? probe.duration : undefined)
+    probe.onerror = () => finish()
     probe.src = url
   })
 }
 
-type Track = { file: File, row: HTMLLIElement, status: HTMLElement, ready: boolean }
+type Track = { file: File, row: HTMLLIElement, status: HTMLElement, ready: boolean, duration?: number }
+
+function digits(value: number) {
+  return String(value).padStart(2, '0')
+}
+
+function clock(seconds: number) {
+  if (!Number.isFinite(seconds)) return '--:--'
+  return digits(Math.floor(seconds / 60)) + ':' + digits(Math.floor(seconds % 60))
+}
 
 function setStatus(track: Track, status: 'Готов' | 'Не поддерживается' | 'Ошибка воспроизведения') {
   track.ready = status === 'Готов'
@@ -31,6 +40,13 @@ export function showMenu(onEnter: () => void) {
   const volume = menu.querySelector<HTMLInputElement>('#volume')!
   const level = menu.querySelector('output')!
   const choose = menu.querySelector<HTMLButtonElement>('#choose')!
+  const previous = menu.querySelector<HTMLButtonElement>('#previous')!
+  const next = menu.querySelector<HTMLButtonElement>('#next')!
+  const position = menu.querySelector<HTMLElement>('#position')!
+  const now = menu.querySelector<HTMLElement>('#now')!
+  const timer = menu.querySelector<HTMLElement>('[role=timer] span')!
+  const duration = menu.querySelector<HTMLElement>('#duration')!
+  const meters = menu.querySelectorAll('meter')
   const enter = menu.querySelector<HTMLButtonElement>('#enter')!
   const list = menu.querySelector('ol')!
   const message = menu.querySelector<HTMLElement>('[role=alert]')!
@@ -40,9 +56,19 @@ export function showMenu(onEnter: () => void) {
 
   function updateEntry() {
     enter.disabled = list.inert || !tracks.some(track => track.ready)
+    previous.disabled = next.disabled = list.inert || !current
+  }
+
+  function updatePosition() {
+    const displayed = current ?? tracks.find(track => track.ready)
+    const number = displayed ? tracks.indexOf(displayed) + 1 : 0
+    position.textContent = digits(number) + ' / ' + digits(tracks.length)
+    now.textContent = now.title = displayed?.file.name ?? (tracks.length ? 'Нет доступных треков' : 'Нет треков')
+    duration.textContent = clock(displayed?.duration ?? 0)
   }
 
   function updateOrder() {
+    updatePosition()
     tracks.forEach(({ row }, index) => {
       row.querySelector<HTMLButtonElement>('.up')!.disabled = index === 0
       row.querySelector<HTMLButtonElement>('.down')!.disabled = index === tracks.length - 1
@@ -71,6 +97,18 @@ export function showMenu(onEnter: () => void) {
   }
 
   menu.hidden = false
+  updatePosition()
+  audio.ontimeupdate = () => {
+    timer.textContent = clock(audio.currentTime)
+  }
+  audio.ondurationchange = () => {
+    if (current && Number.isFinite(audio.duration)) {
+      current.duration = audio.duration
+      duration.textContent = clock(audio.duration)
+    }
+  }
+  previous.onclick = () => skip(-1)
+  next.onclick = () => skip(1)
   volume.oninput = () => {
     audio.volume = volume.valueAsNumber / 100
     level.value = volume.value + '%'
@@ -79,7 +117,7 @@ export function showMenu(onEnter: () => void) {
   input.onchange = async () => {
     const files = Array.from(input.files!)
     input.value = ''
-    const added = files.map(file => {
+    const added = files.map<Track>(file => {
       const row = document.createElement('li')
       const name = document.createElement('span')
       name.textContent = name.title = file.name
@@ -104,7 +142,9 @@ export function showMenu(onEnter: () => void) {
     updateOrder()
     for (const track of added) {
       if (!track.row.isConnected) continue
-      setStatus(track, await canPlay(track.file) ? 'Готов' : 'Не поддерживается')
+      track.duration = await probeDuration(track.file)
+      setStatus(track, track.duration !== undefined ? 'Готов' : 'Не поддерживается')
+      updatePosition()
       updateEntry()
     }
   }
@@ -115,6 +155,8 @@ export function showMenu(onEnter: () => void) {
       if (current.ready) current.status.textContent = 'Готов'
     }
     current = track
+    timer.textContent = '00:00'
+    updatePosition()
     if (track) {
       track.row.setAttribute('aria-current', 'true')
       track.status.textContent = 'Играет'
@@ -183,11 +225,21 @@ export function showMenu(onEnter: () => void) {
     onEnter()
   }
 
-  return function openMenu() {
+  function openMenu() {
     menu.classList.add('settings')
-    menu.querySelector('h1')!.textContent = 'Плейлист'
+    menu.querySelector('h1')!.textContent = 'Настройки'
     enter.textContent = 'Вернуться в зал'
     menu.hidden = false
     enter.focus()
   }
+
+  function updateMeters(channels: number[]) {
+    if (menu.hidden) return
+    meters.forEach((meter, i) => {
+      // Compress the RMS range so quieter passages are visible too.
+      meter.value = current ? Math.sqrt(channels[i]) : 0
+    })
+  }
+
+  return { openMenu, updateMeters }
 }

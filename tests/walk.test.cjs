@@ -116,7 +116,21 @@ test('cancelling the picker and choosing an invalid Track leave the menu usable'
   assert.ok(await enter.isEnabled())
   await chooseTracks([])
   assert.ok(await enter.isEnabled())
-  assert.ok(await page.getByText('tap.wav').isVisible())
+  assert.ok(await page.getByRole('listitem').getByText('tap.wav').isVisible())
+})
+
+test('the controls and entry button stay in view with a long Playlist on a short desktop', async t => {
+  const size = page.viewportSize()
+  t.after(() => page.setViewportSize(size))
+  await page.setViewportSize({ width: 1024, height: 640 })
+  await page.goto(server.resolvedUrls.local[0])
+  await chooseTracks(Array.from({ length: 10 }, (_, i) => ({ ...doubleTap(), name: i + '.wav' })))
+  const keys = page.getByLabel('Управление')
+  assert.deepEqual(await keys.locator('kbd').allTextContents(), ['WASD', 'Shift', 'Мышь', 'B', 'Esc', '← →', 'E'])
+  for (const item of [keys, page.getByRole('button', { name: 'Войти в зал' })]) {
+    const box = await item.boundingBox()
+    assert.ok(box.y >= 0 && box.y + box.height <= 640)
+  }
 })
 
 test('a mixed Playlist plays local Tracks in order only after entry, without network traffic', async t => {
@@ -133,6 +147,8 @@ test('a mixed Playlist plays local Tracks in order only after entry, without net
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), [
     'broken.wavНе поддерживается', 'tap.wavГотов', 'rustle.wavГотов',
   ])
+  assert.ok(await page.getByText('02 / 03').isVisible(), 'the display previews the first playable Track')
+  assert.ok(await page.getByText('00:01').isVisible())
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('audio')].every(a => a.paused)))
   await page.getByRole('button', { name: 'Войти в зал' }).click()
   await page.locator('main').waitFor({ state: 'hidden', timeout: 5000 })
@@ -189,6 +205,44 @@ async function openPlayingPlaylist(remaining) {
   await playing(2.8)
   await page.keyboard.press('Escape')
 }
+
+test('the Music Player switches Tracks in the edited Playlist without leaving the menu', async () => {
+  await openPlayingPlaylist(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+  await page.getByRole('button', { name: 'Поднять rustle.wav' }).click()
+  await page.getByRole('button', { name: 'Следующий трек' }).click({ timeout: 1500 })
+  await playing(1.6)
+  assert.ok(await page.getByText('02 / 03').isVisible())
+  await page.getByRole('button', { name: 'Предыдущий трек' }).click()
+  await playing(2.8)
+  assert.ok(await page.getByText('01 / 03').isVisible())
+  assert.ok(await page.getByRole('button', { name: 'Вернуться в зал' }).isVisible())
+})
+
+test('the Music Player shows elapsed time and clears its display with the Playlist', async () => {
+  await enterHall([pulses('school.wav', 12000)])
+  await page.keyboard.press('Escape')
+  const timer = page.getByRole('timer')
+  await timer.getByText('00:01').waitFor({ timeout: 2400 })
+  assert.ok(await page.getByText('00:30').isVisible())
+  await page.getByRole('button', { name: 'Удалить school.wav' }).click()
+  assert.equal(await timer.innerText(), '00:00')
+  assert.ok(await page.getByRole('button', { name: 'Следующий трек' }).isDisabled())
+  assert.ok(await page.getByText('00 / 00').isVisible())
+})
+
+test('the Music Player meters follow the two channels of the current Track', async () => {
+  await enterHall([pulses('stereo.wav', 20000, 5), pulses('silence.wav', 0)])
+  await page.keyboard.press('Escape')
+  const levels = () => page.getByRole('meter').evaluateAll(meters => meters.map(m => m.value))
+  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+  await advance(250)
+  const [left, right] = await levels()
+  assert.ok(left > right && right > 0, `expected a louder left channel, got ${left}, ${right}`)
+  await page.getByRole('button', { name: 'Следующий трек' }).click()
+  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+  await advance(250)
+  assert.deepEqual(await levels(), [0, 0])
+})
 
 test('adding and moving Tracks keeps the current recording playing and changes its successor', async () => {
   await openPlayingPlaylist('tests/fixtures/tap.wav')
@@ -608,6 +662,9 @@ test('the chair hint appears only when E can seat the Player', async () => {
   await page.keyboard.press('Escape')
   assert.ok(await hint.isHidden())
   await page.getByRole('button', { name: 'Вернуться в зал' }).click()
+  await advance(300)
+  assert.ok(await hint.isHidden(), 'the view is clear on return, even beside a free chair')
+  await hold('w', 50)
   assert.ok(await hint.isVisible())
   await page.keyboard.press('e')
   assert.ok(await hint.isHidden())

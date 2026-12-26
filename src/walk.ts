@@ -156,7 +156,8 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   }
   function resume() {
     active = true
-    updateHint()
+    // Leave the view clear until the Player moves or looks around again.
+    turned = false
     lastTime = performance.now()
     void lockPointer()
   }

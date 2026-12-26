@@ -42,6 +42,7 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
 export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) {
   let updateSound: (() => void) | undefined
   const meters: AnalyserNode[] = []
+  const channels = [0, 0]
   const samples = new Float32Array(4096)
   let bassBins = new Float32Array(0)
   // Track changes reuse the audio element and its audio graph.
@@ -71,11 +72,12 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
     updateSound?.()
     let power = 0
     let bassPower = 0
-    for (const meter of meters) {
+    for (const [channel, meter] of meters.entries()) {
       meter.getFloatTimeDomainData(samples)
       let sum = 0
       for (const sample of samples) sum += sample * sample
       power = Math.max(power, sum / samples.length)
+      channels[channel] = Math.sqrt(sum / samples.length)
       meter.getFloatFrequencyData(bassBins)
       let low = 0
       for (let i = 1; i < bassBins.length; i++) low += 10 ** (bassBins[i] / 10)
@@ -89,6 +91,6 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
     const attack = (bass - 1.2 * recentBass - 0.005) / (0.035 + recentBass)
     recentBass += (bass - recentBass) * (1 - Math.exp(-deltaSeconds / 0.16))
     beat = Math.max(beat * Math.exp(-deltaSeconds / 0.15), Math.min(1, attack))
-    return { level, beat }
+    return { level, beat, channels }
   }
 }

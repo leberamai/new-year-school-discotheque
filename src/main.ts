@@ -34,7 +34,7 @@ resize()
 
 const updateMusic = setupMusic(document.querySelector('audio')!, camera.position)
 
-const openMenu = showMenu(() => {
+const { openMenu, updateMeters } = showMenu(() => {
   walk.resume()
   renderer.render(scene, camera)
 })
@@ -45,7 +45,8 @@ let lastFrame = 0
 function animate(time: number) {
   if (walk.update(time) || time - lastFrame >= 50) {
     const deltaSeconds = Math.min(0.1, (time - lastFrame) / 1000)
-    const { level, beat } = updateMusic(deltaSeconds)
+    const { level, beat, channels } = updateMusic(deltaSeconds)
+    updateMeters(channels)
     updateLights(deltaSeconds, level)
     lastFrame = time
     updateSnow(time / 1000)
