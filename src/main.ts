@@ -3,6 +3,7 @@ import { buildHall } from './hall'
 import { showMenu } from './menu'
 import { setupWalk } from './walk'
 import { eyeHeight, hall, hallScale } from './layout'
+import { setupMusic } from './sound'
 
 const canvas = document.querySelector('canvas')!
 const context = canvas.getContext('webgl2', { antialias: true })
@@ -31,21 +32,7 @@ updateLights(0, 0)
 updateTree(0)
 resize()
 
-// Tap the existing player once. Track changes reuse the same audio element.
-const audio = document.querySelector('audio')!
-const bins = new Uint8Array(16)
-let analyser: AnalyserNode | undefined
-audio.addEventListener('playing', async () => {
-  if (!window.AudioContext) return
-  const context = new AudioContext()
-  await context.resume()
-  const source = context.createMediaElementSource(audio)
-  source.connect(context.destination)
-  analyser = context.createAnalyser()
-  analyser.fftSize = 2048
-  analyser.smoothingTimeConstant = 0.72
-  source.connect(analyser)
-}, { once: true })
+const updateMusic = setupMusic(document.querySelector('audio')!, camera.position)
 
 const openMenu = showMenu(() => {
   walk.resume()
@@ -55,13 +42,10 @@ const walk = setupWalk(canvas, camera, openMenu)
 
 // Keep the room moving at rest. Follow camera input at full frame rate.
 let lastFrame = 0
-let level = 0
 function animate(time: number) {
   if (walk.update(time) || time - lastFrame >= 50) {
-    analyser?.getByteFrequencyData(bins)
-    const bass = bins.reduce((sum, value) => sum + value, 0) / (255 * bins.length)
-    level += (bass - level) * (1 - Math.exp((lastFrame - time) / 125))
-    updateLights(time / 1000, level)
+    const seconds = Math.min(0.1, (time - lastFrame) / 1000)
+    updateLights(seconds, updateMusic(seconds))
     lastFrame = time
     updateSnow(time / 1000)
     updateTree(time / 1000)

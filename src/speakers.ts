@@ -70,7 +70,7 @@ function driver() {
 }
 
 export function addSpeakers(room: Group, box: Box, shadow: Shadow, wood: Texture) {
-  const z = model.stageFront - 0.56
+  const { z } = model.speakers
   const grain = paint(256, 256, ctx => {
     ctx.fillStyle = '#41434d'
     ctx.fillRect(0, 0, 256, 256)
@@ -88,7 +88,7 @@ export function addSpeakers(room: Group, box: Box, shadow: Shadow, wood: Texture
     new MeshPhongMaterial({ map: grille(), specular: 0x545966, shininess: 12 }))
   const woofer = new Mesh(driver(), new MeshPhongMaterial({ vertexColors: true, side: DoubleSide }))
   for (const side of [-1, 1]) {
-    const x = side * 4.4
+    const x = side * model.speakers.x
     shadow(x, 0.6, z, 2, 1.12)
     for (const [part, y, offset] of [
       [stand, 0.95, 0], [bass, 1.59, 0], [screen, 1.59, 0.377],

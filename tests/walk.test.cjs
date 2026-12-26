@@ -283,6 +283,116 @@ async function turnTo(x, y = 360) {
   await page.clock.fastForward(50)
 }
 
+// Stereo test pulses with a quieter, inverted right channel and gaps for reflections.
+function pulses(name, amplitude) {
+  const rate = 16000
+  const buffer = Buffer.alloc(44 + rate * 4 * 30)
+  readFileSync('tests/fixtures/tap.wav').copy(buffer, 0, 0, 44)
+  buffer.writeUInt32LE(buffer.length - 8, 4)
+  buffer.writeUInt16LE(2, 22)
+  buffer.writeUInt32LE(rate * 4, 28)
+  buffer.writeUInt16LE(4, 32)
+  buffer.writeUInt32LE(buffer.length - 44, 40)
+  for (let i = 0; i < rate * 30; i++) {
+    if (i % (rate / 5) >= rate / 10) continue
+    const sample = amplitude * Math.sin(2 * Math.PI * 100 * i / rate)
+    buffer.writeInt16LE(sample, 44 + i * 4)
+    buffer.writeInt16LE(-sample / 2, 46 + i * 4)
+  }
+  return { name, mimeType: 'audio/wav', buffer }
+}
+
+test('the Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
+  await page.goto(server.resolvedUrls.local[0])
+  // Meter the signal sent to the browser speakers, independent of the game's analyser.
+  await page.evaluate(() => {
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (target, ...ports) {
+      if (target === this.context.destination) {
+        const stereo = this.context.createChannelSplitter(2)
+        connect.call(this, stereo)
+        window.meters = [0, 1].map(channel => {
+          const meter = this.context.createAnalyser()
+          meter.fftSize = 32768
+          stereo.connect(meter, channel)
+          return meter
+        })
+      }
+      return connect.call(this, target, ...ports)
+    }
+  })
+  await chooseTracks([pulses('stereo.wav', 20000)])
+  await page.getByText('Готов').waitFor()
+  await page.mouse.move(100, 360)
+  await page.getByRole('button', { name: 'Войти в зал' }).press('Enter')
+  await page.waitForFunction(() => !!document.pointerLockElement)
+  await turnTo(635)
+  async function measure() {
+    // Audio runs in real time even when the animation clock is paused.
+    await page.waitForTimeout(1100)
+    return page.evaluate(() => window.meters.map(meter => {
+      const samples = new Float32Array(meter.fftSize)
+      meter.getFloatTimeDomainData(samples)
+      const peak = Math.max(...samples)
+      // Count 10 ms windows with a faint tail between the pulses and silence.
+      const period = Math.round(meter.context.sampleRate / 100)
+      let reflections = 0
+      for (let i = 0; i + period <= samples.length; i += period) {
+        const level = Math.max(...samples.subarray(i, i + period)) / peak
+        if (level > 0.015 && level < 0.15) reflections++
+      }
+      return { peak, reflections }
+    }))
+  }
+  await hold('w', 2000)
+  await advance(300)
+  const near = await measure()
+  await hold('s', 8300)
+  await advance(300)
+  const far = await measure()
+  for (const [left, right] of [near, far]) {
+    assert.ok(left.peak > 0.35 && Math.abs(right.peak / left.peak - 0.5) < 0.03,
+      `stereo peaks ${left.peak}, ${right.peak}`)
+    assert.ok(left.reflections >= 5 && right.reflections >= 5, 'light room reflections between hits')
+  }
+  const ratio = far[0].peak / near[0].peak
+  t.diagnostic(`Rear door vs Stage: ${(20 * Math.log10(ratio)).toFixed(2)} dB`)
+  assert.ok(ratio > 0.7 && ratio < 0.92, `gentle falloff, got ${ratio}`)
+})
+
+test('light spots follow the current Track even with the Playlist open', async t => {
+  await enterHall([pulses('quiet.wav', 30), pulses('hits.wav', 20000)])
+  await turnTo(635)
+  // Only the Stage to the left of the menu. Ignore the Playlist, snow and tree.
+  async function stage() {
+    const pixels = await frame('high')
+    return pixels.filter((_, i) => Math.floor(i / 4) % sampleSize.width < 40)
+  }
+  async function motion() {
+    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+    await advance(650)
+    let last = await stage()
+    let change = 0
+    for (let i = 0; i < 4; i++) {
+      await advance(100)
+      const next = await stage()
+      change += difference(last, next)
+      last = next
+    }
+    return change
+  }
+  const quiet = await motion()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Escape')
+  await page.getByText('Играет').waitFor()
+  const hits = await motion()
+  await page.getByRole('button', { name: 'Удалить hits.wav' }).click()
+  const quietAgain = await motion()
+  t.diagnostic(`Stage motion: ${[quiet, hits, quietAgain].map(value => value.toFixed(2)).join(' → ')}`)
+  assert.ok(quiet > 0 && quietAgain > 0 && hits > 1.8 * Math.max(quiet, quietAgain),
+    `motion on quiet → hits → quiet: ${quiet}, ${hits}, ${quietAgain}`)
+})
+
 test('snow keeps falling outside the windows when the Player stands still', async () => {
   await enterHall()
   await turnTo(635)

@@ -42,6 +42,7 @@ function layout(scale: number) {
     halfLength: halfLength * scale,
     ceiling: 3.6 * scale,
     stageFront,
+    speakers: { x: 4.4 * scale, z: stageFront - 0.56 * scale },
     piano: { x: 3.38 * scale, z: stageFront - 1.46 * scale, top: 1.78 * scale },
     desk,
     // Reserved for the operator. Only chairs.rows are selectable by the player.

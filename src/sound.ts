@@ -1,0 +1,78 @@
+import { hall } from './layout'
+
+function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode,
+  listener: { x: number, z: number }) {
+  const { speakers, halfLength } = hall
+  function volume() {
+    const distance = Math.hypot(Math.abs(listener.x) - speakers.x, listener.z - speakers.z)
+    return 1 - 0.2 * Math.min(1, distance / (halfLength - speakers.z))
+  }
+
+  // Apply the same attenuation to both channels so walking never pans the recording.
+  const output = context.createGain()
+  let target = volume()
+  output.gain.value = target
+  output.connect(context.destination)
+  const direct = context.createGain()
+  direct.gain.value = 0.9
+  source.connect(direct).connect(output)
+
+  // Two soft early reflections. Keep the direct sound dominant even at full volume.
+  const walls = context.createBiquadFilter()
+  walls.type = 'lowpass'
+  walls.frequency.value = 3500
+  source.connect(walls)
+  for (const [seconds, strength] of [[0.021, 0.055], [0.043, 0.035]]) {
+    const delay = context.createDelay()
+    delay.delayTime.value = seconds
+    const reflection = context.createGain()
+    reflection.gain.value = strength
+    walls.connect(delay).connect(reflection).connect(output)
+  }
+
+  return () => {
+    const next = volume()
+    if (next === target) return
+    target = next
+    output.gain.setTargetAtTime(target, context.currentTime, 0.06)
+  }
+}
+
+export function setupMusic(audio: HTMLAudioElement, listener: { x: number, z: number }) {
+  let updateSound: (() => void) | undefined
+  const meters: AnalyserNode[] = []
+  const samples = new Float32Array(4096)
+  // Track changes reuse the player and its audio graph.
+  audio.addEventListener('playing', async () => {
+    if (!window.AudioContext) return
+    const context = new AudioContext()
+    await context.resume()
+    const source = context.createMediaElementSource(audio)
+    updateSound = connectHallSound(context, source, listener)
+    // Measure before room attenuation. Opposite phases must not cancel the light.
+    const stereo = context.createChannelSplitter(2)
+    source.connect(stereo)
+    for (const channel of [0, 1]) {
+      const meter = context.createAnalyser()
+      meter.fftSize = samples.length
+      stereo.connect(meter, channel)
+      meters.push(meter)
+    }
+  }, { once: true })
+
+  let level = 0
+  return (seconds: number) => {
+    updateSound?.()
+    let power = 0
+    for (const meter of meters) {
+      meter.getFloatTimeDomainData(samples)
+      let sum = 0
+      for (const sample of samples) sum += sample * sample
+      power = Math.max(power, sum / samples.length)
+    }
+    const target = Math.min(1, 3 * Math.sqrt(power))
+    const response = target > level ? 0.035 : 0.18
+    level += (target - level) * (1 - Math.exp(-seconds / response))
+    return level
+  }
+}
