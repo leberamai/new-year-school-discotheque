@@ -141,6 +141,18 @@ output { color: #ffdb86; font-weight: bold; }
   background: linear-gradient(90deg, #cedcee 40%, #3f4f6b 40% 60%, #aab8d3 60%);
   box-shadow: inset 1px 1px white, inset -1px -2px #77829c, 1px 2px 3px #0008;
 }
+.storage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.storage label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#remember { margin: 0; accent-color: #ffc44b; cursor: pointer; }
+.storage span { margin-left: auto; }
+.storage span:not(.error) { color: var(--green); }
 .playlist { color: var(--green); }
 .playlist p {
   text-align: center;
@@ -152,7 +164,7 @@ ol:empty, ol:not(:empty) + p { display: none; }
 ol {
   padding: 3px;
   margin: 0;
-  max-height: clamp(96px, 100vh - 590px, 288px);
+  max-height: clamp(96px, 100vh - 615px, 288px);
   overflow: auto;
   scrollbar-color: #7282a0 #151b27;
 }

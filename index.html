@@ -53,7 +53,7 @@
                 <path d="M16 1h3v14h-3zM15 8l-7-7v6L1 1v14l7-6v6z"/>
               </svg>
             </button>
-            <button id="choose">
+            <button id="choose" disabled>
               <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M3 19V5h7l2 3h8v4M3 19l3-7h16l-3 7z" stroke-linejoin="round"/>
               </svg>
@@ -69,6 +69,10 @@
           <div class="playlist">
             <ol aria-label="Плейлист" aria-live="polite"></ol>
             <p>Выберите один или несколько треков.<br>Файлы останутся на вашем компьютере.</p>
+          </div>
+          <div class="storage">
+            <label><input id="remember" type="checkbox" autocomplete="off" disabled>Хранить копии треков и их порядок в этом браузере</label>
+            <span role="status"></span>
           </div>
         </section>
         <div role="alert" class="error"></div>
