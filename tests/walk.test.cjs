@@ -419,7 +419,37 @@ test('removing Tracks follows the remaining order, repeats one and allows a fres
   await playing(1.4)
 })
 
-test('volume keys on the slider leave the Track alone and the setting survives a skip', async () => {
+test('volume survives reloads with or without a saved Playlist until site data is cleared', async t => {
+  t.after(clearSiteData)
+  await page.goto(server.resolvedUrls.local[0])
+  const slider = page.getByRole('slider', { name: 'Громкость' })
+  async function checkVolume(percent) {
+    assert.equal(await slider.inputValue(), String(percent))
+    assert.equal(await page.locator('output').innerText(), percent + '%')
+    assert.equal(await page.locator('audio').evaluate(a => a.volume), percent / 100)
+  }
+  await slider.press('Home')
+  await reloadAndWaitForPlaylist()
+  await checkVolume(0)
+  assert.ok(!await page.getByRole('checkbox').isChecked())
+
+  await slider.press('PageUp')
+  await page.getByRole('checkbox').check()
+  await chooseTracks('tests/fixtures/tap.wav')
+  await page.getByText('Сохранено', { exact: true }).waitFor({ timeout: 5000 })
+  await reloadAndWaitForPlaylist()
+  await checkVolume(10)
+  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await playing(1.4)
+  assert.equal(await page.locator('audio').evaluate(a => a.volume), 0.1)
+
+  await clearSiteData()
+  await reloadAndWaitForPlaylist()
+  await checkVolume(100)
+})
+
+test('volume keys on the slider leave the Track alone and the setting survives a skip', async t => {
+  t.after(clearSiteData)
   await openPlayingPlaylist('tests/fixtures/tap.wav')
   const slider = page.getByRole('slider', { name: 'Громкость' })
   await slider.press('Home', { timeout: 1500 })

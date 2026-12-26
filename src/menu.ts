@@ -37,11 +37,36 @@ function setStatus(track: Track, status: 'Готов' | 'Не поддержив
   track.status.textContent = status
 }
 
+function setupVolume(menu: HTMLElement, audio: HTMLAudioElement) {
+  const volume = menu.querySelector<HTMLInputElement>('#volume')!
+  const level = menu.querySelector('output')!
+  const key = 'new-year-school-discotheque:volume'
+
+  function applyVolume() {
+    audio.volume = volume.valueAsNumber / 100
+    level.value = volume.value + '%'
+  }
+
+  try {
+    const saved = localStorage.getItem(key)
+    if (saved !== null && /^(100|[1-9]?\d)$/.test(saved)) volume.value = saved
+  } catch {
+    // The browser may block access to site data.
+  }
+  applyVolume()
+  volume.oninput = () => {
+    applyVolume()
+    try {
+      localStorage.setItem(key, volume.value)
+    } catch {
+      // Keep the current volume even when storage is full or disabled.
+    }
+  }
+}
+
 export function showMenu(onEnter: () => void) {
   const menu = document.querySelector('main')!
   const input = menu.querySelector<HTMLInputElement>('input[type=file]')!
-  const volume = menu.querySelector<HTMLInputElement>('#volume')!
-  const level = menu.querySelector('output')!
   const choose = menu.querySelector<HTMLButtonElement>('#choose')!
   const remember = menu.querySelector<HTMLInputElement>('#remember')!
   const storageStatus = menu.querySelector<HTMLElement>('.storage [role=status]')!
@@ -166,10 +191,7 @@ export function showMenu(onEnter: () => void) {
   }
   previous.onclick = () => skip(-1)
   next.onclick = () => skip(1)
-  volume.oninput = () => {
-    audio.volume = volume.valueAsNumber / 100
-    level.value = volume.value + '%'
-  }
+  setupVolume(menu, audio)
   choose.onclick = () => input.click()
   input.onchange = () => {
     const files = Array.from(input.files!)
