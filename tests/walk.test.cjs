@@ -345,7 +345,7 @@ async function turnTo(x, y = 360) {
 }
 
 // Stereo test pulses with a quieter, inverted right channel and gaps for reflections.
-function pulses(name, amplitude, pulseSeconds = 0.1) {
+function pulses(name, amplitude, pulseSeconds = 0.1, frequency = 100) {
   const rate = 16000
   const buffer = Buffer.alloc(44 + rate * 4 * 30)
   readFileSync('tests/fixtures/tap.wav').copy(buffer, 0, 0, 44)
@@ -354,7 +354,7 @@ function pulses(name, amplitude, pulseSeconds = 0.1) {
   buffer.writeUInt16LE(4, 32)
   for (let i = 0; i < rate * 30; i++) {
     if (i % (2 * rate * pulseSeconds) >= rate * pulseSeconds) continue
-    const sample = amplitude * Math.sin(2 * Math.PI * 100 * i / rate)
+    const sample = amplitude * Math.sin(2 * Math.PI * frequency * i / rate)
     buffer.writeInt16LE(sample, 44 + i * 4)
     buffer.writeInt16LE(-sample / 2, 46 + i * 4)
   }
@@ -599,28 +599,49 @@ test('Q toggles dancing in place without losing mouse look or changing the next 
   assert.ok(sameView(stage, await walk('d', 500)), 'the walk back reaches the starting point')
 })
 
+// Track the green exit sign above the Hall Entrance. Its lettering stays lit
+// independently of the moving spots and the brightness of the New Year Tree.
+async function signRow() {
+  const pixels = await frame('high')
+  let total = 0, weighted = 0
+  for (let y = 16; y <= 28; y++) {
+    for (let x = 36; x <= 43; x++) {
+      const i = (y * sampleSize.width + x) * 4
+      const green = Math.max(0, pixels[i + 1] - 50)
+      total += green
+      weighted += green * y
+    }
+  }
+  assert.ok(total > 0, 'exit sign in view')
+  return weighted / total
+}
+
+test('a bass attack adds a distinct dip that releases during the held note', async t => {
+  await enterHall([pulses('mid.wav', 20000, 30, 1000), pulses('bass.wav', 20000, 30)])
+  await turnTo(1159, 90)
+  await page.keyboard.press('q')
+  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+  await advance(1500)
+  // Compare equal-volume tones at the same point in the regular bounce.
+  const steady = await signRow()
+  await advance(406)
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
+  await advance(150)
+  const hit = await signRow()
+  await advance(556)
+  const held = await signRow()
+  t.diagnostic(`Exit sign height: ${[steady, hit, held].map(n => n.toFixed(2)).join(' → ')}`)
+  assert.ok(steady - hit > 0.35, 'the bass brings the camera lower')
+  assert.ok(Math.abs(steady - held) < 0.2, 'the dip releases without waiting for silence')
+})
+
 test('the dance follows a quiet Track, rhythmic hits and a return to quiet', async t => {
   await enterHall([pulses('quiet.wav', 100, 30), pulses('hits.wav', 20000)])
   await turnTo(1159, 90)
   await page.keyboard.down('q')
   await page.keyboard.down('q') // auto-repeat must not stop the dance
   await page.keyboard.up('q')
-  // Track the green exit sign above the Hall Entrance. Its lettering stays lit
-  // independently of the moving spots and the brightness of the New Year Tree.
-  async function signRow() {
-    const pixels = await frame('high')
-    let total = 0, weighted = 0
-    for (let y = 16; y <= 28; y++) {
-      for (let x = 36; x <= 43; x++) {
-        const i = (y * sampleSize.width + x) * 4
-        const green = Math.max(0, pixels[i + 1] - 50)
-        total += green
-        weighted += green * y
-      }
-    }
-    assert.ok(total > 0, 'exit sign in view')
-    return weighted / total
-  }
   async function measureSignTravel() {
     await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
     let previous = await signRow()

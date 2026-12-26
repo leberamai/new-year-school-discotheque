@@ -22,6 +22,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let danceBlend = 0
   let energy = 0
   let dip = 0
+  let rebound = 0
   let seat: Seat | undefined
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
@@ -169,13 +170,16 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       // Apply the sway from the standing pose each frame, leaving mouse yaw and pitch alone.
       danceBlend = MathUtils.clamp(danceBlend + (dancing ? 1 : -1) * seconds / 0.3, 0, 1)
       const blend = MathUtils.smoothstep(danceBlend, 0, 1)
-      // Keep the rhythm continuous across Tracks, with a soft dip on bass attacks.
       energy = MathUtils.damp(energy, music.level, 6, seconds)
-      dip = MathUtils.damp(dip, music.beat, 10, seconds)
       dancePhase = blend ? dancePhase + seconds * Math.PI * (1 + 0.8 * energy) : 0
-      camera.rotation.z = blend * (0.009 + 0.011 * energy) * Math.sin(dancePhase)
-      const bounce = blend * ((0.018 + 0.04 * energy) * Math.cos(2 * dancePhase) - 0.018 * dip)
-      camera.position.y = height + stageHeight(camera.position.z) + bob + bounce
+      // The slower response lifts the camera back up just after each bass attack.
+      dip = MathUtils.damp(dip, music.beat, 15, seconds)
+      rebound = MathUtils.damp(rebound, music.beat, 5, seconds)
+      const accent = 0.065 * rebound - 0.075 * dip
+      const sway = (0.011 + 0.013 * energy + 0.008 * dip) * Math.sin(dancePhase)
+      const bounce = (0.021 + 0.045 * energy) * Math.cos(2 * dancePhase)
+      camera.rotation.z = blend * sway
+      camera.position.y = height + stageHeight(camera.position.z) + bob + blend * (bounce + accent)
       if (walking || turned || recheckChair) updateHint()
     }
     turned = false
