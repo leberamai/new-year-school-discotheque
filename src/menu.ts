@@ -228,6 +228,7 @@ export function showMenu(onEnter: () => void) {
   }
 
   function openMenu() {
+    menu.classList.add('settings')
     menu.querySelector('h1')!.textContent = 'Настройки'
     enter.textContent = 'Вернуться в зал'
     menu.hidden = false

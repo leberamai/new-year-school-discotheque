@@ -37,6 +37,9 @@ main:not([hidden]) {
   overflow: auto;
   background: linear-gradient(100deg, transparent 36%, #03071ace 77%, #080c20bb);
 }
+main.settings {
+  backdrop-filter: blur(5px);
+}
 main > section {
   width: min(472px, 94vw);
   margin: auto clamp(3vw, (100vw - 960px) / 4, 10vw) auto auto;
