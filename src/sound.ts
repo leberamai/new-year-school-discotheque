@@ -1,7 +1,8 @@
 import { hall } from './layout'
 
-function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode,
-  listener: { x: number, z: number }) {
+type ListenerPosition = { x: number, z: number }
+
+function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode, listener: ListenerPosition) {
   const { speakers, halfLength } = hall
   function volume() {
     const distance = Math.hypot(Math.abs(listener.x) - speakers.x, listener.z - speakers.z)
@@ -38,11 +39,11 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
   }
 }
 
-export function setupMusic(audio: HTMLAudioElement, listener: { x: number, z: number }) {
+export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) {
   let updateSound: (() => void) | undefined
   const meters: AnalyserNode[] = []
   const samples = new Float32Array(4096)
-  // Track changes reuse the player and its audio graph.
+  // Track changes reuse the audio element and its audio graph.
   audio.addEventListener('playing', async () => {
     if (!window.AudioContext) return
     const context = new AudioContext()
@@ -61,7 +62,7 @@ export function setupMusic(audio: HTMLAudioElement, listener: { x: number, z: nu
   }, { once: true })
 
   let level = 0
-  return (seconds: number) => {
+  return (deltaSeconds: number) => {
     updateSound?.()
     let power = 0
     for (const meter of meters) {
@@ -72,7 +73,7 @@ export function setupMusic(audio: HTMLAudioElement, listener: { x: number, z: nu
     }
     const target = Math.min(1, 3 * Math.sqrt(power))
     const response = target > level ? 0.035 : 0.18
-    level += (target - level) * (1 - Math.exp(-seconds / response))
+    level += (target - level) * (1 - Math.exp(-deltaSeconds / response))
     return level
   }
 }

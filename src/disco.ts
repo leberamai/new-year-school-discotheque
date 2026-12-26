@@ -141,8 +141,8 @@ export function addDiscoLights(room: Group) {
   const spin = new Matrix4()
   const aim = [new Matrix4().makeRotationY(Math.PI - 0.04), new Matrix4().makeRotationY(0.346)]
   let phase = 0
-  return (seconds: number, level: number) => {
-    phase += seconds * (0.45 + 2.4 * level)
+  return (deltaSeconds: number, level: number) => {
+    phase += deltaSeconds * (0.45 + 2.4 * level)
     uniforms.lampPower.value = 0.66 + 0.51 * level
     fixtures.forEach(({ dome, haze, spill }, index) => {
       const turn = phase * (index ? -0.19 : 0.16)

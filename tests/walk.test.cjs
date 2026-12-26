@@ -145,13 +145,16 @@ test('a mixed Playlist plays local Tracks in order only after entry, without net
   assert.deepEqual(requests, [])
 })
 
+function wavFile(name, buffer) {
+  buffer.writeUInt32LE(buffer.length - 8, 4)
+  buffer.writeUInt32LE(buffer.length - 44, 40)
+  return { name, mimeType: 'audio/wav', buffer }
+}
+
 // Repeat the PCM payload of the tap to give the third recording a distinct sound and duration.
 function doubleTap() {
   const tap = readFileSync('tests/fixtures/tap.wav')
-  const buffer = Buffer.concat([tap, tap.subarray(44)])
-  buffer.writeUInt32LE(buffer.length - 8, 4)
-  buffer.writeUInt32LE(buffer.length - 44, 40)
-  return { name: 'double.wav', mimeType: 'audio/wav', buffer }
+  return wavFile('double.wav', Buffer.concat([tap, tap.subarray(44)]))
 }
 
 async function playing(seconds) {
@@ -246,6 +249,10 @@ test('volume keys on the slider leave the Track alone and the setting survives a
 
 async function enterHall(files = 'tests/fixtures/tap.wav') {
   await page.goto(server.resolvedUrls.local[0])
+  await enterFromMenu(files)
+}
+
+async function enterFromMenu(files) {
   await chooseTracks(files)
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
   // Keep the same mouse origin for the turns measured below.
@@ -288,21 +295,19 @@ function pulses(name, amplitude) {
   const rate = 16000
   const buffer = Buffer.alloc(44 + rate * 4 * 30)
   readFileSync('tests/fixtures/tap.wav').copy(buffer, 0, 0, 44)
-  buffer.writeUInt32LE(buffer.length - 8, 4)
   buffer.writeUInt16LE(2, 22)
   buffer.writeUInt32LE(rate * 4, 28)
   buffer.writeUInt16LE(4, 32)
-  buffer.writeUInt32LE(buffer.length - 44, 40)
   for (let i = 0; i < rate * 30; i++) {
     if (i % (rate / 5) >= rate / 10) continue
     const sample = amplitude * Math.sin(2 * Math.PI * 100 * i / rate)
     buffer.writeInt16LE(sample, 44 + i * 4)
     buffer.writeInt16LE(-sample / 2, 46 + i * 4)
   }
-  return { name, mimeType: 'audio/wav', buffer }
+  return wavFile(name, buffer)
 }
 
-test('the Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
+test('the Assembly Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
   await page.goto(server.resolvedUrls.local[0])
   // Meter the signal sent to the browser speakers, independent of the game's analyser.
   await page.evaluate(() => {
@@ -321,11 +326,7 @@ test('the Hall preserves stereo and softens the music from the speakers to the r
       return connect.call(this, target, ...ports)
     }
   })
-  await chooseTracks([pulses('stereo.wav', 20000)])
-  await page.getByText('Готов').waitFor()
-  await page.mouse.move(100, 360)
-  await page.getByRole('button', { name: 'Войти в зал' }).press('Enter')
-  await page.waitForFunction(() => !!document.pointerLockElement)
+  await enterFromMenu([pulses('stereo.wav', 20000)])
   await turnTo(635)
   async function measure() {
     // Audio runs in real time even when the animation clock is paused.
@@ -368,29 +369,36 @@ test('light spots follow the current Track even with the Playlist open', async t
     const pixels = await frame('high')
     return pixels.filter((_, i) => Math.floor(i / 4) % sampleSize.width < 40)
   }
-  async function motion() {
+  async function sampleStage() {
     await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
     await advance(650)
     let last = await stage()
     let change = 0
+    let brightness = 0
     for (let i = 0; i < 4; i++) {
       await advance(100)
       const next = await stage()
       change += difference(last, next)
+      // The globe on the piano is at (34, 18) in the 40 × 45 Stage crop.
+      const lamp = 4 * (18 * 40 + 34)
+      brightness += (next[lamp] + next[lamp + 1] + next[lamp + 2]) / 3
       last = next
     }
-    return change
+    return { change, brightness: brightness / 4 }
   }
-  const quiet = await motion()
+  const quiet = await sampleStage()
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Escape')
   await page.getByText('Играет').waitFor()
-  const hits = await motion()
+  const hits = await sampleStage()
   await page.getByRole('button', { name: 'Удалить hits.wav' }).click()
-  const quietAgain = await motion()
-  t.diagnostic(`Stage motion: ${[quiet, hits, quietAgain].map(value => value.toFixed(2)).join(' → ')}`)
-  assert.ok(quiet > 0 && quietAgain > 0 && hits > 1.8 * Math.max(quiet, quietAgain),
-    `motion on quiet → hits → quiet: ${quiet}, ${hits}, ${quietAgain}`)
+  const quietAgain = await sampleStage()
+  t.diagnostic(`Stage frame changes: ${[quiet, hits, quietAgain].map(s => s.change.toFixed(2)).join(' → ')}`)
+  assert.ok(quiet.change > 0 && quietAgain.change > 0 && hits.change > 1.8 * Math.max(quiet.change, quietAgain.change),
+    'spots move more on hits and slow down when the quiet Track returns')
+  // Compare only the two views with the same menu shading.
+  assert.ok(hits.brightness > quietAgain.brightness + 5,
+    `globe brightness on hits → quiet: ${hits.brightness} → ${quietAgain.brightness}`)
 })
 
 test('snow keeps falling outside the windows when the Player stands still', async () => {

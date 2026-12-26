@@ -44,8 +44,8 @@ const walk = setupWalk(canvas, camera, openMenu)
 let lastFrame = 0
 function animate(time: number) {
   if (walk.update(time) || time - lastFrame >= 50) {
-    const seconds = Math.min(0.1, (time - lastFrame) / 1000)
-    updateLights(seconds, updateMusic(seconds))
+    const deltaSeconds = Math.min(0.1, (time - lastFrame) / 1000)
+    updateLights(deltaSeconds, updateMusic(deltaSeconds))
     lastFrame = time
     updateSnow(time / 1000)
     updateTree(time / 1000)
