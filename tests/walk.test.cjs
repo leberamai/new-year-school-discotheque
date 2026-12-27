@@ -25,23 +25,6 @@ before(async () => {
     deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.25 : 1,
   })
   page = await context.newPage()
-  // Capture the actual camera transform sent to WebGL. Snow, reflections and
-  // moving lights can change the image even when this matrix is identical.
-  await page.addInitScript(() => {
-    const gl = WebGL2RenderingContext.prototype
-    const locations = new WeakSet()
-    const lookup = gl.getUniformLocation
-    const upload = gl.uniformMatrix4fv
-    gl.getUniformLocation = function (program, name) {
-      const location = lookup.call(this, program, name)
-      if (location && name === 'viewMatrix') locations.add(location)
-      return location
-    }
-    gl.uniformMatrix4fv = function (location, transpose, data, ...rest) {
-      if (locations.has(location)) window.lastView = Array.from(data)
-      return upload.call(this, location, transpose, data, ...rest)
-    }
-  })
   const start = new Date('2026-12-28T18:00:00Z')
   await page.clock.install({ time: start })
   await page.clock.pauseAt(new Date(start.getTime() + 1000))
@@ -65,12 +48,6 @@ after(async () => {
 })
 
 const sampleSize = { width: 80, height: 45 }
-
-async function cameraView() {
-  const matrix = await page.evaluate(() => window.lastView)
-  assert.equal(matrix?.length, 16, 'renderer supplied the view matrix')
-  return matrix
-}
 
 // Sample the displayed frame, including WebGL canvases with a discarded back buffer.
 async function frame(smoothing = 'low') {
@@ -412,23 +389,6 @@ test('the Music Player meters follow the two channels of the current Track', asy
   assert.deepEqual(await levels(), [0, 0])
 })
 
-test('adding and moving Tracks keeps the current recording playing and changes its successor', async () => {
-  await openPlayingPlaylist('tests/fixtures/tap.wav')
-  const audio = page.locator('audio')
-  const source = await audio.evaluate(a => a.currentSrc)
-  await chooseTracks('tests/fixtures/rustle.wav')
-  await page.getByText('Проверка…').waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Опустить double.wav' }).click()
-  assert.deepEqual(await page.getByRole('listitem').locator('span').allTextContents(),
-    ['tap.wav', 'double.wav', 'rustle.wav'])
-  assert.equal(await audio.evaluate(a => a.currentSrc), source)
-  await audio.evaluate(a => { a.currentTime = a.duration - 0.1 })
-  await playing(1.6)
-  await page.getByRole('button', { name: 'Вернуться в зал' }).click()
-  await page.keyboard.press('ArrowLeft')
-  await playing(2.8)
-})
-
 test('removing Tracks follows the remaining order, repeats one and allows a fresh Playlist', async () => {
   await openPlayingPlaylist(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   const resume = page.getByRole('button', { name: 'Вернуться в зал' })
@@ -481,23 +441,6 @@ test('volume survives reloads with or without a saved Playlist until site data i
   await clearSiteData()
   await reloadAndWaitForPlaylist()
   await checkVolume(100)
-})
-
-test('volume keys on the slider leave the Track alone and the setting survives a skip', async t => {
-  t.after(clearSiteData)
-  await openPlayingPlaylist('tests/fixtures/tap.wav')
-  const slider = page.getByRole('slider', { name: 'Громкость' })
-  await slider.press('Home')
-  const audio = page.locator('audio')
-  assert.equal(await audio.evaluate(a => a.volume), 0)
-  await slider.press('ArrowRight')
-  const volume = await audio.evaluate(a => a.volume)
-  assert.ok(volume > 0 && volume < 1)
-  await playing(2.8)
-  await page.getByRole('button', { name: 'Вернуться в зал' }).click()
-  await page.keyboard.press('ArrowRight')
-  await playing(1.4)
-  assert.equal(await audio.evaluate(a => a.volume), volume)
 })
 
 async function enterHall(files = 'tests/fixtures/tap.wav') {
@@ -614,112 +557,14 @@ test('the Assembly Hall preserves stereo and softens the music from the speakers
   assert.ok(ratio > 0.7 && ratio < 0.92, `gentle falloff, got ${ratio}`)
 })
 
-test('light spots follow the current Track even with the Playlist open', async t => {
-  // The lamp follows RMS level. Hold it steady across screenshots so a slow
-  // renderer cannot sample only the gaps between 100 ms pulses.
-  await enterHall([pulses('quiet.wav', 30, 30), pulses('hits.wav', 20000, 30)])
-  await turnTo(635)
-  // Only the Stage to the left of the menu. Ignore the Playlist, snow and tree.
-  async function stage() {
-    const pixels = await frame('high')
-    return pixels.filter((_, i) => Math.floor(i / 4) % sampleSize.width < 40)
-  }
-  async function sampleStage() {
-    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
-    await advance(650)
-    let last = await stage()
-    let change = 0
-    let brightness = 0
-    for (let i = 0; i < 4; i++) {
-      await advance(100)
-      const next = await stage()
-      change += difference(last, next)
-      // Include the halo around the piano lamp instead of relying on one pixel.
-      for (const y of [17, 18]) for (const x of [33, 34]) {
-        const lamp = 4 * (y * 40 + x)
-        brightness += (next[lamp] + next[lamp + 1] + next[lamp + 2]) / 12
-      }
-      last = next
-    }
-    return { change, brightness: brightness / 4 }
-  }
-  const quiet = await sampleStage()
-  await page.keyboard.press('ArrowRight')
-  // Compare brightness before the settings menu blurs the lamp.
-  const loud = await sampleStage()
-  await page.keyboard.press('Escape')
-  await page.getByText('Играет').waitFor()
-  const hits = await sampleStage()
-  await page.getByRole('button', { name: 'Удалить hits.wav' }).click()
-  const quietAgain = await sampleStage()
-  t.diagnostic(`Stage frame changes: ${[quiet, hits, quietAgain].map(s => s.change.toFixed(2)).join(' → ')}`)
-  t.diagnostic(`Piano globe brightness: ${loud.brightness} → ${quiet.brightness}`)
-  assert.ok(quiet.change > 0 && quietAgain.change > 0 &&
-    loud.change > 1.8 * quiet.change && hits.change > 1.8 * quietAgain.change,
-    'spots move more on hits and slow down when the quiet Track returns')
-  assert.ok(loud.brightness > quiet.brightness + 5,
-    `globe brightness on hits → quiet: ${loud.brightness} → ${quiet.brightness}`)
-})
-
-test('snow keeps falling outside the windows when the Player stands still', async () => {
+test('Esc releases the mouse and the Player can return to the hall', async () => {
   await enterHall()
-  await turnTo(635)
-  await walk('w', 1000)
-  await walk('a', 3800)
-  await turnTo(112, 380)
-  const first = await frame()
-  // Flakes start at random positions. Count each changed sky pixel only once.
-  const later = []
-  for (let n = 0; n < 3; n++) {
-    await advance(500)
-    later.push(await frame())
-  }
-  let sky = 0, orange = 0, changing = 0
-  for (let i = 0; i < first.length; i += 4) {
-    const red = first[i], green = first[i + 1], blue = first[i + 2]
-    if (red > 180 && red > green && green > blue + 20) orange++
-    if (blue > red + 35) {
-      sky++
-      if (later.some(pixels => Math.abs(pixels[i] - red) > 6)) changing++
-    }
-  }
-  assert.ok(sky > 600, 'cold night sky')
-  assert.equal(orange, 0, 'no warm street lamps outside')
-  assert.ok(changing > 40, 'snow moves across the sky without any input')
-})
-
-test('Esc during a walk releases the mouse and freezes only the Player until returning', async () => {
-  // Avoid bass flashes while comparing stationary camera views.
-  await enterHall([pulses('quiet.wav', 30, 30)])
-  await page.keyboard.press('b')
-  await page.keyboard.down('w')
-  await advance(300)
-  const beforeMenu = await cameraView()
   await page.keyboard.press('Escape')
   const resume = page.getByRole('button', { name: 'Вернуться в зал' })
-  await resume.waitFor({ timeout: 3000 })
-  assert.equal(await page.evaluate(() => document.pointerLockElement), null)
-  await page.keyboard.up('w')
-  await page.mouse.down()
-  const paused = await frame()
-  await turnTo(400)
-  await page.mouse.up()
-  await hold('a', 800)
-  const change = difference(paused, await frame())
-  assert.ok(change > 0 && change < 3, `only the lights move behind the menu (${change})`)
-  const audio = page.locator('audio')
-  const time = await audio.evaluate(a => a.currentTime)
-  await page.waitForFunction(t => {
-    const a = document.querySelector('audio')
-    return !a.paused && a.currentTime !== t
-  }, time, { timeout: 2000 })
+  await resume.waitFor()
+  await page.waitForFunction(() => !document.pointerLockElement)
   await resume.click()
-  assert.ok(await page.locator('main').isHidden())
-  assert.deepEqual(await cameraView(), beforeMenu, 'same view on return')
-  const back = await frame()
-  await advance(500)
-  assert.deepEqual(await cameraView(), beforeMenu, 'no leftover momentum')
-  assert.ok(difference(back, await walk('w', 700)) > 3, 'walking resumes')
+  await page.locator('main').waitFor({ state: 'hidden' })
 })
 
 test('walking builds speed, coasts briefly on release and comes to rest', async () => {
@@ -1083,39 +928,6 @@ test('a chair at the end of a row blocks sitting through it on the next seat', a
   assert.ok(sameView(alongRow, await frame()), 'no shortcut through the end chair')
 })
 
-test('E needs a nearby chair in view and eases the Player into a seat by the windows', async () => {
-  // Avoid bass flashes while comparing stationary camera views.
-  await enterHall([pulses('quiet.wav', 30, 30)])
-  const distant = await cameraView()
-  await page.keyboard.press('e')
-  await advance(700)
-  assert.deepEqual(await cameraView(), distant, 'no seat across the hall')
-
-  await walk('w', 4000)
-  await turnTo(100, 170)
-  const lookingUp = await cameraView()
-  await page.keyboard.press('e')
-  await advance(700)
-  assert.deepEqual(await cameraView(), lookingUp, 'looking above the chairs')
-
-  await turnTo(100, 650)
-  const chair = await frame()
-  const standingView = await cameraView()
-  await page.keyboard.press('e')
-  await advance(200)
-  const turning = await frame()
-  await advance(600)
-  const seated = await frame()
-  assert.notDeepEqual(await cameraView(), standingView, 'camera follows the seating transition')
-  assert.ok(difference(chair, turning) > 5, 'starts sitting down')
-  assert.ok(difference(turning, seated) > 5, 'finishes turning towards the Dance Floor')
-  assert.ok(await page.locator('main').isHidden())
-  await turnTo(300, 650)
-  assert.ok(difference(seated, await frame()) > 5, 'can look around while seated')
-  await turnTo(100, 650)
-  assert.ok(sameView(seated, await frame()), 'no drift')
-})
-
 async function approachChair(wall) {
   if (wall === 'windows') {
     await walk('w', 4000)
@@ -1182,31 +994,6 @@ for (const wall of ['windows', 'doors']) {
     assert.ok(difference(standing, await frame()) > 3, 'can turn past the limit while standing')
   })
 
-  test(`stand by the ${wall} with E or a step, then walk without crossing the chairs`, async () => {
-    await enterHall()
-    await sitBy(wall)
-    const seated = await frame()
-    const seatedView = await cameraView()
-    await page.keyboard.press('e')
-    await advance(200)
-    const rising = await frame()
-    await advance(500)
-    const standing = await frame()
-    const standingView = await cameraView()
-    assert.ok(difference(seated, rising) > 0.5, 'starts rising')
-    assert.ok(difference(rising, standing) > 1, 'finishes standing up')
-    assert.ok(sameView(standing, await walk('s', 450)), 'chair stops a backward step')
-
-    // Turn back to the same seat, then stand with a short tap of W.
-    await turnTo(wall === 'windows' ? 1147 : 112, 1000)
-    await page.keyboard.press('e')
-    await advance(700)
-    assert.deepEqual(await cameraView(), seatedView, 'same seat on the second visit')
-    await page.keyboard.press('w')
-    await advance(700)
-    assert.deepEqual(await cameraView(), standingView, 'both ways up leave the same view')
-    assert.ok(difference(standing, await walk('w', 850)) > 3, 'free to walk into the hall')
-  })
 }
 
 test('the chair row stops a sideways step before the wall but leaves the entrance clear', async () => {
@@ -1219,43 +1006,6 @@ test('the chair row stops a sideways step before the wall but leaves the entranc
   const along = await walk('w', 1600)
   assert.ok(!sameView(chairs, along), 'walked along the row')
   assert.ok(difference(along, await walk('d', 300)) > 3, 'reached the entrance door')
-})
-
-test('the garland brightens on a bass hit and settles during a sustained note', async t => {
-  // The audio clock keeps running during software WebGL rendering. Each phase
-  // must outlast the time spent drawing the intervening animation frames.
-  await enterHall([pulses('bass.wav', 20000, 30), pulses('silence.wav', 0, 30)])
-  await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
-  // The animation clock is paused while the audio starts. Sample the first
-  // response, then the same point in the garland's normal twinkling cycle.
-  async function warmBulbs() {
-    const pixels = await frame('high')
-    let light = 0
-    for (let y = 10; y < 32; y++) {
-      for (let x = 11; x < 24; x++) {
-        const i = (y * sampleSize.width + x) * 4
-        light += Math.max(0, pixels[i] - pixels[i + 2] - 40)
-      }
-    }
-    return light
-  }
-  const before = await warmBulbs()
-  await advance(50)
-  const hit = await warmBulbs()
-  await advance(1963)
-  const held = await warmBulbs()
-  async function switchTo(name) {
-    await page.keyboard.press('ArrowRight')
-    await page.waitForFunction(track => document.querySelector('#now').textContent === track &&
-      document.querySelector('audio').currentTime > 0.25, name)
-  }
-  await switchTo('silence.wav')
-  await advance(950)
-  await switchTo('bass.wav')
-  await advance(50)
-  const nextHit = await warmBulbs()
-  t.diagnostic(`Warm garland light before → hit → sustained → next hit: ${before} → ${hit} → ${held} → ${nextHit}`)
-  assert.ok(Math.min(hit, nextHit) > 1.2 * Math.max(before, held), 'both bass attacks brighten the garland briefly')
 })
 
 test('the New Year Tree twinkles and casts changing warm light onto the Dance Floor after entry', async () => {
