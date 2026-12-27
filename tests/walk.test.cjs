@@ -668,15 +668,19 @@ test('snow keeps falling outside the windows when the Player stands still', asyn
   await walk('a', 3800)
   await turnTo(112, 380)
   const first = await frame()
-  await advance(500)
-  const second = await frame()
+  // Flakes start at random positions. Count each changed sky pixel only once.
+  const later = []
+  for (let n = 0; n < 3; n++) {
+    await advance(500)
+    later.push(await frame())
+  }
   let sky = 0, orange = 0, changing = 0
   for (let i = 0; i < first.length; i += 4) {
     const red = first[i], green = first[i + 1], blue = first[i + 2]
     if (red > 180 && red > green && green > blue + 20) orange++
     if (blue > red + 35) {
       sky++
-      if (Math.abs(second[i] - red) > 6) changing++
+      if (later.some(pixels => Math.abs(pixels[i] - red) > 6)) changing++
     }
   }
   assert.ok(sky > 600, 'cold night sky')
@@ -1182,11 +1186,13 @@ for (const wall of ['windows', 'doors']) {
     await enterHall()
     await sitBy(wall)
     const seated = await frame()
+    const seatedView = await cameraView()
     await page.keyboard.press('e')
     await advance(200)
     const rising = await frame()
     await advance(500)
     const standing = await frame()
+    const standingView = await cameraView()
     assert.ok(difference(seated, rising) > 0.5, 'starts rising')
     assert.ok(difference(rising, standing) > 1, 'finishes standing up')
     assert.ok(sameView(standing, await walk('s', 450)), 'chair stops a backward step')
@@ -1195,10 +1201,10 @@ for (const wall of ['windows', 'doors']) {
     await turnTo(wall === 'windows' ? 1147 : 112, 1000)
     await page.keyboard.press('e')
     await advance(700)
-    assert.ok(sameView(seated, await frame()), 'same seat on the second visit')
+    assert.deepEqual(await cameraView(), seatedView, 'same seat on the second visit')
     await page.keyboard.press('w')
     await advance(700)
-    assert.ok(sameView(standing, await frame()), 'both ways up leave the same view')
+    assert.deepEqual(await cameraView(), standingView, 'both ways up leave the same view')
     assert.ok(difference(standing, await walk('w', 850)) > 3, 'free to walk into the hall')
   })
 }
@@ -1216,7 +1222,9 @@ test('the chair row stops a sideways step before the wall but leaves the entranc
 })
 
 test('the garland brightens on a bass hit and settles during a sustained note', async t => {
-  await enterHall([pulses('bass.wav', 20000, 5)])
+  // The audio clock keeps running during software WebGL rendering. Each phase
+  // must outlast the time spent drawing the intervening animation frames.
+  await enterHall([pulses('bass.wav', 20000, 30), pulses('silence.wav', 0, 30)])
   await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
   // The animation clock is paused while the audio starts. Sample the first
   // response, then the same point in the garland's normal twinkling cycle.
@@ -1236,14 +1244,14 @@ test('the garland brightens on a bass hit and settles during a sustained note', 
   const hit = await warmBulbs()
   await advance(1963)
   const held = await warmBulbs()
-  // Seek past the quiet gap and back into the sound without waiting ten real seconds.
-  async function seek(seconds) {
-    await page.locator('audio').evaluate((audio, time) => { audio.currentTime = time }, seconds)
-    await page.waitForFunction(time => document.querySelector('audio').currentTime > time + 0.25, seconds)
+  async function switchTo(name) {
+    await page.keyboard.press('ArrowRight')
+    await page.waitForFunction(track => document.querySelector('#now').textContent === track &&
+      document.querySelector('audio').currentTime > 0.25, name)
   }
-  await seek(5)
+  await switchTo('silence.wav')
   await advance(950)
-  await seek(10)
+  await switchTo('bass.wav')
   await advance(50)
   const nextHit = await warmBulbs()
   t.diagnostic(`Warm garland light before → hit → sustained → next hit: ${before} → ${hit} → ${held} → ${nextHit}`)
