@@ -1,4 +1,4 @@
-import { Mesh, type Object3D, PointLight, Quaternion, SkinnedMesh, Vector3 } from 'three'
+import { Mesh, type Object3D, PointLight, Quaternion, SkinnedMesh, Sphere, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { hall } from './layout'
@@ -34,7 +34,9 @@ async function loadOperator() {
   person.rotation.y = Math.PI + operatorSeat.yaw
   person.traverse(part => {
     if (!(part instanceof Mesh)) return
-    if (part instanceof SkinnedMesh) part.frustumCulled = false
+    // One conservative local bound covers the seated pose and all head and hand motion.
+    // Avoid skinning the 195k triangles when the player faces the stage.
+    if (part instanceof SkinnedMesh) part.boundingSphere = new Sphere(new Vector3(0, 0.72, 0.2), 1)
     // Keep the silver hair and fabric readable above the laptop's pool of light.
     const material = part.material
     material.emissiveMap = material.map

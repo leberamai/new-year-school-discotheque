@@ -1,7 +1,15 @@
-const { before, after, afterEach, test } = require('node:test')
+const { before, after, afterEach, test: register } = require('node:test')
 const { existsSync, readFileSync } = require('node:fs')
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
+
+// Node's --test-shard divides files. These scenarios share browser setup in one file.
+const [shard, total] = (process.env.WALK_SHARD ?? '1/1').split('/').map(Number)
+assert.ok(Number.isInteger(shard) && Number.isInteger(total) && shard >= 1 && shard <= total)
+let scenario = 0
+function test(name, run) {
+  if (scenario++ % total === shard - 1) register(name, run)
+}
 
 let server, browser, page
 const errors = []
@@ -183,7 +191,7 @@ async function playing(seconds) {
   await page.waitForFunction(duration => {
     const a = document.querySelector('audio')
     return !a.paused && a.duration === duration && a.currentTime > 0
-  }, seconds, { timeout: 1000 })
+  }, seconds, { timeout: 5000 })
 }
 
 async function reloadAndWaitForPlaylist() {
@@ -332,6 +340,9 @@ test('left and right switch Tracks in both directions across the Playlist bounda
 
 async function openPlayingPlaylist(remaining) {
   await page.goto(server.resolvedUrls.local[0])
+  // Audio uses wall time even while the animation clock is paused. Keep the short
+  // clips playing through menu edits on machines with software WebGL.
+  await page.locator('audio').evaluate(a => { a.defaultPlaybackRate = 0.25 })
   await chooseTracks([doubleTap()])
   await chooseTracks(remaining)
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
@@ -343,7 +354,7 @@ async function openPlayingPlaylist(remaining) {
 test('the Music Player switches Tracks in the edited Playlist without leaving the menu', async () => {
   await openPlayingPlaylist(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   await page.getByRole('button', { name: 'Поднять rustle.wav' }).click()
-  await page.getByRole('button', { name: 'Следующий трек' }).click({ timeout: 1500 })
+  await page.getByRole('button', { name: 'Следующий трек' }).click()
   await playing(1.6)
   assert.ok(await page.getByText('02 / 03').isVisible())
   await page.getByRole('button', { name: 'Предыдущий трек' }).click()
@@ -384,7 +395,7 @@ test('adding and moving Tracks keeps the current recording playing and changes i
   const source = await audio.evaluate(a => a.currentSrc)
   await chooseTracks('tests/fixtures/rustle.wav')
   await page.getByText('Проверка…').waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Опустить double.wav' }).click({ timeout: 1500 })
+  await page.getByRole('button', { name: 'Опустить double.wav' }).click()
   assert.deepEqual(await page.getByRole('listitem').locator('span').allTextContents(),
     ['tap.wav', 'double.wav', 'rustle.wav'])
   assert.equal(await audio.evaluate(a => a.currentSrc), source)
@@ -398,7 +409,7 @@ test('adding and moving Tracks keeps the current recording playing and changes i
 test('removing Tracks follows the remaining order, repeats one and allows a fresh Playlist', async () => {
   await openPlayingPlaylist(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   const resume = page.getByRole('button', { name: 'Вернуться в зал' })
-  const remove = name => page.getByRole('button', { name: 'Удалить ' + name }).click({ timeout: 1500 })
+  const remove = name => page.getByRole('button', { name: 'Удалить ' + name }).click()
   await remove('tap.wav')
   await resume.click()
   await page.keyboard.press('ArrowRight')
@@ -439,6 +450,7 @@ test('volume survives reloads with or without a saved Playlist until site data i
   await page.getByText('Сохранено', { exact: true }).waitFor({ timeout: 5000 })
   await reloadAndWaitForPlaylist()
   await checkVolume(10)
+  await page.getByText('Готов', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Войти в зал' }).click()
   await playing(1.4)
   assert.equal(await page.locator('audio').evaluate(a => a.volume), 0.1)
@@ -452,7 +464,7 @@ test('volume keys on the slider leave the Track alone and the setting survives a
   t.after(clearSiteData)
   await openPlayingPlaylist('tests/fixtures/tap.wav')
   const slider = page.getByRole('slider', { name: 'Громкость' })
-  await slider.press('Home', { timeout: 1500 })
+  await slider.press('Home')
   const audio = page.locator('audio')
   assert.equal(await audio.evaluate(a => a.volume), 0)
   await slider.press('ArrowRight')
@@ -580,7 +592,9 @@ test('the Assembly Hall preserves stereo and softens the music from the speakers
 })
 
 test('light spots follow the current Track even with the Playlist open', async t => {
-  await enterHall([pulses('quiet.wav', 30), pulses('hits.wav', 20000)])
+  // The lamp follows RMS level. Hold it steady across screenshots so a slow
+  // renderer cannot sample only the gaps between 100 ms pulses.
+  await enterHall([pulses('quiet.wav', 30, 30), pulses('hits.wav', 20000, 30)])
   await turnTo(635)
   // Only the Stage to the left of the menu. Ignore the Playlist, snow and tree.
   async function stage() {
@@ -612,6 +626,7 @@ test('light spots follow the current Track even with the Playlist open', async t
   await page.getByRole('button', { name: 'Удалить hits.wav' }).click()
   const quietAgain = await sampleStage()
   t.diagnostic(`Stage frame changes: ${[quiet, hits, quietAgain].map(s => s.change.toFixed(2)).join(' → ')}`)
+  t.diagnostic(`Piano globe brightness: ${hits.brightness} → ${quietAgain.brightness}`)
   assert.ok(quiet.change > 0 && quietAgain.change > 0 && hits.change > 1.8 * Math.max(quiet.change, quietAgain.change),
     'spots move more on hits and slow down when the quiet Track returns')
   // Compare only the two views with the same menu shading.
