@@ -611,27 +611,31 @@ test('light spots follow the current Track even with the Playlist open', async t
       await advance(100)
       const next = await stage()
       change += difference(last, next)
-      // The globe on the piano is at (34, 18) in the 40 × 45 Stage crop.
-      const lamp = 4 * (18 * 40 + 34)
-      brightness += (next[lamp] + next[lamp + 1] + next[lamp + 2]) / 3
+      // Include the halo around the piano lamp instead of relying on one pixel.
+      for (const y of [17, 18]) for (const x of [33, 34]) {
+        const lamp = 4 * (y * 40 + x)
+        brightness += (next[lamp] + next[lamp + 1] + next[lamp + 2]) / 12
+      }
       last = next
     }
     return { change, brightness: brightness / 4 }
   }
   const quiet = await sampleStage()
   await page.keyboard.press('ArrowRight')
+  // Compare brightness before the settings menu blurs the lamp.
+  const loud = await sampleStage()
   await page.keyboard.press('Escape')
   await page.getByText('Играет').waitFor()
   const hits = await sampleStage()
   await page.getByRole('button', { name: 'Удалить hits.wav' }).click()
   const quietAgain = await sampleStage()
   t.diagnostic(`Stage frame changes: ${[quiet, hits, quietAgain].map(s => s.change.toFixed(2)).join(' → ')}`)
-  t.diagnostic(`Piano globe brightness: ${hits.brightness} → ${quietAgain.brightness}`)
-  assert.ok(quiet.change > 0 && quietAgain.change > 0 && hits.change > 1.8 * Math.max(quiet.change, quietAgain.change),
+  t.diagnostic(`Piano globe brightness: ${loud.brightness} → ${quiet.brightness}`)
+  assert.ok(quiet.change > 0 && quietAgain.change > 0 &&
+    loud.change > 1.8 * quiet.change && hits.change > 1.8 * quietAgain.change,
     'spots move more on hits and slow down when the quiet Track returns')
-  // Compare only the two views with the same menu shading.
-  assert.ok(hits.brightness > quietAgain.brightness + 5,
-    `globe brightness on hits → quiet: ${hits.brightness} → ${quietAgain.brightness}`)
+  assert.ok(loud.brightness > quiet.brightness + 5,
+    `globe brightness on hits → quiet: ${loud.brightness} → ${quiet.brightness}`)
 })
 
 test('snow keeps falling outside the windows when the Player stands still', async () => {
@@ -658,7 +662,8 @@ test('snow keeps falling outside the windows when the Player stands still', asyn
 })
 
 test('Esc during a walk releases the mouse and freezes only the Player until returning', async () => {
-  await enterHall()
+  // Avoid bass flashes while comparing stationary camera views.
+  await enterHall([pulses('quiet.wav', 30, 30)])
   await page.keyboard.press('b')
   await page.keyboard.down('w')
   await advance(300)
@@ -1052,7 +1057,8 @@ test('a chair at the end of a row blocks sitting through it on the next seat', a
 })
 
 test('E needs a nearby chair in view and eases the Player into a seat by the windows', async () => {
-  await enterHall()
+  // Avoid bass flashes while comparing stationary camera views.
+  await enterHall([pulses('quiet.wav', 30, 30)])
   const distant = await frame()
   await page.keyboard.press('e')
   await advance(700)
