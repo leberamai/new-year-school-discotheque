@@ -14,7 +14,7 @@ const backrest = new Box3(
 )
 const up = new Vector3(0, 1, 0)
 
-export function lookForChair(camera: PerspectiveCamera) {
+export function lookForChair(camera: PerspectiveCamera, occupied: ReadonlySet<Seat>) {
   const { x, z } = camera.position
   const direction = camera.getWorldDirection(new Vector3())
   const gaze = new Ray()
@@ -44,7 +44,8 @@ export function lookForChair(camera: PerspectiveCamera) {
       }
     }
   }
-  return seat
+  // An occupied cushion still occludes any free seat behind it.
+  return seat && occupied.has(seat) ? undefined : seat
 }
 
 export function standUp(camera: PerspectiveCamera, seat: Seat) {

@@ -64,7 +64,7 @@ function setupVolume(menu: HTMLElement, audio: HTMLAudioElement) {
   }
 }
 
-export function showMenu(onEnter: () => void) {
+export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
   const menu = document.querySelector('main')!
   const input = menu.querySelector<HTMLInputElement>('input[type=file]')!
   const choose = menu.querySelector<HTMLButtonElement>('#choose')!
@@ -134,8 +134,16 @@ export function showMenu(onEnter: () => void) {
     }
   }
 
+  let loading = true
+  enter.textContent = 'Загрузка зала…'
+  hallReady.then(() => {
+    loading = false
+    enter.textContent = 'Войти в зал'
+    updateControls()
+  })
+
   function updateControls() {
-    enter.disabled = list.inert || !tracks.some(track => track.ready)
+    enter.disabled = loading || list.inert || !tracks.some(track => track.ready)
     previous.disabled = next.disabled = list.inert || !current
   }
 

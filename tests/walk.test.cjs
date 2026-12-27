@@ -34,7 +34,9 @@ before(async () => {
     if (!response.ok() && response.status() !== 304) errors.push(response.url())
   })
   page.on('console', message => {
-    if (message.type() === 'error') errors.push(message.text())
+    if (message.type() === 'error' || /^(Student|Music Operator) unavailable/.test(message.text())) {
+      errors.push(message.text())
+    }
   })
 })
 
@@ -65,12 +67,19 @@ async function frame(smoothing = 'low') {
   }, { data: png.toString('base64'), smoothing, ...sampleSize })
 }
 
-test('the Assembly Hall renders in WebGL 2 at the project URL and after reload', async () => {
+test('the Assembly Hall renders in WebGL 2 at the project URL and after reload', async t => {
+  const requests = recordNetworkRequests(t)
   const { port } = server.httpServer.address()
   const response = await page.goto(`http://127.0.0.1:${port}/new-year-school-discotheque/`)
   assert.equal(response.status(), 200)
   for (let visit = 0; visit < 2; visit++) {
-    if (visit) await page.reload()
+    if (visit) {
+      requests.length = 0
+      await page.reload()
+    }
+    await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+    const models = requests.filter(url => url.endsWith('.glb'))
+    assert.equal(new Set(models).size, 21, 'loaded 20 distinct Students and the Music Operator')
     assert.ok(await page.evaluate(() => !!document.querySelector('canvas')?.getContext('webgl2')))
     const pixels = await frame()
     assert.ok(new Set(pixels).size > 40, 'expected a detailed, non-blank view')
@@ -92,7 +101,7 @@ function sameView(a, b) {
 }
 
 test('the entrance menu keeps the hall alive but locks walking until a Track is ready', async () => {
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const enter = page.getByRole('button', { name: 'Войти в зал' })
   assert.ok(await enter.isVisible())
   assert.ok(await enter.isDisabled())
@@ -113,7 +122,7 @@ async function chooseTracks(files) {
 }
 
 test('cancelling the picker and choosing an invalid Track leave the menu usable', async () => {
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const enter = page.getByRole('button', { name: 'Войти в зал' })
   await chooseTracks([])
   assert.ok(await enter.isDisabled())
@@ -132,7 +141,7 @@ test('the controls and entry button stay in view with a long Playlist on a short
   const size = page.viewportSize()
   t.after(() => page.setViewportSize(size))
   await page.setViewportSize({ width: 1024, height: 640 })
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   await chooseTracks(Array.from({ length: 10 }, (_, i) => ({ ...doubleTap(), name: i + '.wav' })))
   const keys = page.getByLabel('Управление')
   assert.deepEqual(await keys.locator('kbd').allTextContents(), ['WASD', 'Shift', 'Мышь', 'E', 'Q', '← →', 'Esc'])
@@ -153,7 +162,7 @@ function recordNetworkRequests(t) {
 }
 
 test('a mixed Playlist plays local Tracks in order only after entry, without network traffic', async t => {
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const requests = recordNetworkRequests(t)
   const track = (name, mimeType) => ({ name, mimeType, buffer: readFileSync('tests/fixtures/' + name) })
   await chooseTracks([invalid, track('tap.wav', 'audio/wav'), track('rustle.wav', 'video/webm')])
@@ -196,6 +205,7 @@ async function playing(seconds) {
 
 async function reloadAndWaitForPlaylist() {
   await page.reload()
+  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
   await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
 }
 
@@ -207,7 +217,7 @@ async function clearSiteData() {
 
 test('the Playlist returns with playable local copies only after the Player opts in', async t => {
   t.after(clearSiteData)
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
   const enter = page.getByRole('button', { name: 'Войти в зал' })
   const files = ['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav']
@@ -227,6 +237,7 @@ test('the Playlist returns with playable local copies only after the Player opts
   await page.getByText('Сохранено 2 из 3').waitFor({ timeout: 5000 })
   assert.deepEqual(requests, [])
   await page.reload()
+  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
   await page.getByText('Готов').nth(1).waitFor({ timeout: 5000 })
   assert.ok(await remember.isChecked())
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), ['tap.wavГотов', 'rustle.wavГотов'])
@@ -239,7 +250,7 @@ test('the Playlist returns with playable local copies only after the Player opts
 
 test('remembering follows Playlist edits until the Player removes the browser copies', async t => {
   t.after(clearSiteData)
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
   const saved = page.getByText('Сохранено', { exact: true })
   await remember.check()
@@ -266,7 +277,7 @@ test('remembering follows Playlist edits until the Player removes the browser co
 
 test('editing in another tab cannot restore copies after consent is withdrawn', async t => {
   t.after(clearSiteData)
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
   await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   await remember.check()
@@ -299,12 +310,13 @@ test('running out of browser space leaves the current Track playing and the last
   await playing(30)
   assert.ok(await page.getByText('extra.wav').isVisible())
   await page.reload()
+  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
   await page.getByText('Готов').first().waitFor({ timeout: 5000 })
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), ['long.wavГотов'])
 })
 
 test('clearing site data resets consent and requires a playable Track again', async () => {
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
   const enter = page.getByRole('button', { name: 'Войти в зал' })
   await remember.check()
@@ -323,7 +335,7 @@ test('clearing site data resets consent and requires a playable Track again', as
 })
 
 test('left and right switch Tracks in both directions across the Playlist boundary', async () => {
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   await chooseTracks([doubleTap()])
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
@@ -339,7 +351,7 @@ test('left and right switch Tracks in both directions across the Playlist bounda
 })
 
 async function openPlayingPlaylist(remaining) {
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   // Audio uses wall time even while the animation clock is paused. Keep the short
   // clips playing through menu edits on machines with software WebGL.
   await page.locator('audio').evaluate(a => { a.defaultPlaybackRate = 0.25 })
@@ -415,7 +427,7 @@ test('removing Tracks follows the remaining order, repeats one and allows a fres
 
 test('volume survives reloads with or without a saved Playlist until site data is cleared', async t => {
   t.after(clearSiteData)
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   const slider = page.getByRole('slider', { name: 'Громкость' })
   async function checkVolume(percent) {
     assert.equal(await slider.inputValue(), String(percent))
@@ -443,8 +455,13 @@ test('volume survives reloads with or without a saved Playlist until site data i
   await checkVolume(100)
 })
 
-async function enterHall(files = 'tests/fixtures/tap.wav') {
+async function openHall() {
   await page.goto(server.resolvedUrls.local[0])
+  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+}
+
+async function enterHall(files = 'tests/fixtures/tap.wav') {
+  await openHall()
   await enterFromMenu(files)
 }
 
@@ -504,7 +521,7 @@ function pulses(name, amplitude, pulseSeconds = 0.1, frequency = 100) {
 }
 
 test('the Assembly Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
-  await page.goto(server.resolvedUrls.local[0])
+  await openHall()
   // Meter the signal sent to the browser speakers, independent of the game's analyser.
   await page.evaluate(() => {
     const connect = AudioNode.prototype.connect
@@ -594,15 +611,17 @@ test('walking builds speed, coasts briefly on release and comes to rest', async 
 
 test('holding Shift quickens the pace and releasing it restores walking speed', async () => {
   await enterHall()
+  // Compare the stationary entrance doors instead of moving dancers and lights.
+  await turnTo(1147)
   const entrance = await frame()
-  await page.keyboard.down('w')
+  await page.keyboard.down('s')
   await advance(1000)
   await hold('Shift', 1000)
   await advance(1000)
-  await page.keyboard.up('w')
+  await page.keyboard.up('s')
   await advance(500)
   // Two seconds of walking and one of quick steps cover 3.5 seconds of walking.
-  const back = await walk('s', 3500)
+  const back = await walk('w', 3500)
   assert.ok(sameView(entrance, back), 'back at the entrance')
 })
 
@@ -820,6 +839,38 @@ test('quick steps stop at the Stage equipment and curtains but leave a way back'
   const floor = await walk('w', 1300, 'high')
   assert.ok(difference(floor, curtain) > 5, 'can descend past the left speaker')
   await page.keyboard.up('Shift')
+})
+
+test('a chatting pair stops quick steps and leaves space to pass on the door side', async () => {
+  await enterHall()
+  await turnTo(635, 490)
+  await walk('a', 380) // Line up with the nearer partner, looking back at the Stage.
+  await page.keyboard.down('Shift')
+  const stopped = await walk('s', 650)
+  assert.ok(sameView(stopped, await walk('s', 350)), 'cannot back through a Student')
+  await page.keyboard.up('Shift')
+  const beside = await walk('d', 380)
+  assert.ok(!sameView(beside, await walk('s', 1200)), 'can continue along the wall')
+})
+
+test('a seated Student blocks E but leaves the next chair by the doors available', async () => {
+  await enterHall()
+  await turnTo(635)
+  await walk('s', 2200) // Sixth interval from the first seat, z = 2.28 m.
+  await turnTo(1159, 650)
+  const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
+  assert.ok(await hint.isHidden(), 'occupied chair has no prompt')
+  await page.keyboard.press('e')
+  await advance(700)
+  await walk('d', 255) // One chair spacing, facing the wall.
+  assert.ok(await hint.isVisible(), 'still standing and looking at the free cushion')
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(await hint.isHidden())
+  const seated = await frame()
+  await page.keyboard.press('e')
+  await advance(700)
+  assert.ok(difference(seated, await frame()) > 2, 'stood up beside the Student')
 })
 
 test('the chair hint appears only when E can seat the Player', async () => {

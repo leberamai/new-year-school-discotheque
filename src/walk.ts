@@ -1,13 +1,16 @@
 import { Group, MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { chairClearance, eyeHeight, hall, playerRadius, type Seat } from './layout'
 import { lookForChair, sitDown, standUp } from './seating'
+import type { Student } from './students'
 
 const speed = 2.4
 const quickSpeed = 3.6
 const acceleration = 12 // m/s²
 const sensitivity = 0.003
 
-export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: () => void) {
+export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: () => void, students: Student[]) {
+  const occupied = new Set(students.flatMap(student => student.activity === 'sit' ? [student.seat] : []))
+  const roundObstacles = [{ x: 0, z: 0, radius: hall.treeRadius }, ...students.map(footprint)]
   camera.rotation.reorder('YXZ')
   // Move only the view sideways. Walking, seating and sound keep the Player's position.
   const cameraRig = new Group()
@@ -38,7 +41,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     const standing = active && !dancing && !seat && !transition
     // A backrest can come back into view as the dance settles. Opening the menu cancels this check.
     recheckChair = standing && danceBlend > 0
-    hint.hidden = !standing || !lookForChair(camera)
+    hint.hidden = !standing || !lookForChair(camera, occupied)
   }
 
   window.addEventListener('keydown', event => {
@@ -61,7 +64,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       transition = standUp(camera, seat)
       seat = undefined
     } else if (event.code === 'KeyE' && !event.repeat && !transition) {
-      seat = lookForChair(camera)
+      seat = lookForChair(camera, occupied)
       if (seat) {
         stopWalking()
         bob = 0
@@ -164,7 +167,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       // A long frame must not carry us past the centre of a thin handrail.
       const parts = Math.max(1, Math.ceil(step.length() / playerRadius))
       step.divideScalar(parts)
-      for (let i = 0; i < parts; i++) move(camera.position, step, velocity)
+      for (let i = 0; i < parts; i++) move(camera.position, step, velocity, roundObstacles)
       distance = Math.hypot(camera.position.x - x, camera.position.z - z)
       const nextHeight = eyeHeight + rearRiserHeight(camera.position)
       if (nextHeight !== targetHeight) {
@@ -257,7 +260,13 @@ const obstacles = [
   })),
 ]
 
-function move(position: Vector3, step: Vector3, velocity: Vector3) {
+function footprint({ x, z, yaw, activity }: Student) {
+  // The row already blocks the cushion. Cover the knees in front of it.
+  if (activity === 'sit') return { x: x + 0.32 * Math.sin(yaw), z, radius: 0.24 }
+  return { x, z, radius: activity === 'dance' ? 0.39 : 0.28 }
+}
+
+function move(position: Vector3, step: Vector3, velocity: Vector3, roundObstacles: ReturnType<typeof footprint>[]) {
   const previousZ = position.z
   position.add(step)
   const { x: requestedX, z: requestedZ } = position
@@ -269,22 +278,23 @@ function move(position: Vector3, step: Vector3, velocity: Vector3) {
     else if (previousZ >= end) position.z = end
     else position.x = x + Math.sign(position.x - x) * halfWidth
   }
-  const { halfLength, halfWidth, treeRadius } = hall
+  const { halfLength, halfWidth } = hall
   const limit = halfWidth - playerRadius
   position.x = MathUtils.clamp(position.x, -limit, limit)
   position.z = MathUtils.clamp(position.z, stage.backdrop + stage.foldDepth + playerRadius, halfLength - playerRadius)
   // Don't store momentum into a blocked surface. Keep the component along it.
   if (position.x !== requestedX) velocity.x = 0
   if (position.z !== requestedZ) velocity.z = 0
-  const distance = Math.hypot(position.x, position.z)
-  if (distance < treeRadius + playerRadius) {
-    const nx = position.x / distance
-    const nz = position.z / distance
+  for (const { x, z, radius } of roundObstacles) {
+    const distance = Math.hypot(position.x - x, position.z - z)
+    if (distance >= radius + playerRadius) continue
+    const nx = (position.x - x) / distance
+    const nz = (position.z - z) / distance
     const inward = Math.min(0, velocity.x * nx + velocity.z * nz)
     velocity.x -= inward * nx
     velocity.z -= inward * nz
-    position.x = nx * (treeRadius + playerRadius)
-    position.z = nz * (treeRadius + playerRadius)
+    position.x = x + nx * (radius + playerRadius)
+    position.z = z + nz * (radius + playerRadius)
   }
 }
 

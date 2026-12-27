@@ -4,6 +4,7 @@ import { showMenu } from './menu'
 import { setupWalk } from './walk'
 import { eyeHeight, hall, hallScale } from './layout'
 import { setupMusic } from './sound'
+import { addStudents } from './crowd'
 
 const canvas = document.querySelector('canvas')!
 const context = canvas.getContext('webgl2', { antialias: true })
@@ -14,7 +15,8 @@ if (!context) {
 
 const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
-const { updateTree, updateSnow, updateLights, updateOperator } = buildHall(scene)
+const { updateTree, updateSnow, updateLights, updateOperator, operatorReady } = buildHall(scene)
+const { ready, updateStudents } = addStudents(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
 camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
 camera.lookAt(0, 1.45, -2.55 * hallScale)
@@ -34,18 +36,22 @@ resize()
 
 const updateMusic = setupMusic(document.querySelector('audio')!, camera.position)
 
-const { openMenu, updateMeters } = showMenu(() => {
+let walk: ReturnType<typeof setupWalk>
+const hallReady = Promise.all([ready, operatorReady]).then(([students]) => {
+  walk = setupWalk(canvas, camera, openMenu, students)
+  scene.add(walk.cameraRig)
+  renderer.render(scene, camera)
+})
+const { openMenu, updateMeters } = showMenu(hallReady, () => {
   walk.resume()
   renderer.render(scene, camera)
 })
-const walk = setupWalk(canvas, camera, openMenu)
-scene.add(walk.cameraRig)
 
 // Keep the room moving at rest. Follow camera input at full frame rate.
 let lastFrame = 0
 let music = updateMusic(0)
 function animate(time: number) {
-  if (walk.update(time, music) || time - lastFrame >= 50) {
+  if (walk?.update(time, music) || time - lastFrame >= 50) {
     const deltaSeconds = Math.min(0.1, (time - lastFrame) / 1000)
     music = updateMusic(deltaSeconds)
     updateMeters(music.channels)
@@ -54,6 +60,7 @@ function animate(time: number) {
     updateSnow(time / 1000)
     updateTree(time / 1000, music.beat)
     updateOperator(time / 1000, music.beat)
+    updateStudents(time / 1000)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(animate)

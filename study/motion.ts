@@ -1,6 +1,9 @@
-import { AnimationMixer, Euler, Quaternion, type Object3D } from 'three'
+import { AnimationMixer } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { hall } from '../src/layout'
+import { joint } from '../src/joint'
+
+export { joint }
 
 // Both FBX conversions have a 100x armature scale. Keep the same proportions
 // as the source pair (1.72 and 1.79 m standing, including hair).
@@ -29,19 +32,6 @@ export function seated({ scene, animations }: GLTF) {
     // Bend the elbows so the hands clear the cushion.
     left.rotation.z = -0.9
     right.rotation.z = 0.9
-  }
-}
-
-// The exported bones have different local axes on each side. Apply offsets
-// in the model's rest frame, before turning the character towards the hall.
-export function joint(root: Object3D, name: string) {
-  const bone = root.getObjectByName(name)!
-  const parent = bone.parent!.getWorldQuaternion(new Quaternion())
-  const inverse = parent.clone().invert()
-  const rest = bone.quaternion.clone()
-  const angles = new Euler()
-  return (x: number, y = 0, z = 0) => {
-    bone.quaternion.setFromEuler(angles.set(x, y, z)).premultiply(inverse).multiply(parent).multiply(rest)
   }
 }
 
