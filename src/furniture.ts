@@ -129,6 +129,14 @@ function addDesk(room: Group, box: Box, shadow: Shadow, panel: Panel) {
   shadow(x, top, z, 0.62, 0.45)
   box(x, top + 0.012, z, 0.37, 0.024, 0.26, 0xa1a0a5)
   box(x, top + 0.025, z - 0.035, 0.33, 0.004, 0.13, 0x26242c)
+  for (let row = 0; row < 6; row++) {
+    for (let key = -7; key <= 7; key++) {
+      const space = row === 5 && Math.abs(key) <= 2
+      if (space && key !== 0) continue
+      box(x + key * 0.0215, top + 0.028, z - 0.088 + row * 0.021,
+        space ? 0.105 : 0.019, 0.003, 0.018, 0x54535f)
+    }
+  }
   box(x, top + 0.025, z + 0.07, 0.115, 0.002, 0.071, 0x73757d)
   box(x, top + 0.134, z - 0.12, 0.37, 0.23, 0.019, 0x545667)
   box(x, top + 0.134, z - 0.108, 0.338, 0.19, 0.004, 0x7397ce)

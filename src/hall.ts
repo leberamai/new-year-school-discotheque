@@ -12,6 +12,7 @@ import { addStage } from './stage'
 import { addFurniture, veneer } from './furniture'
 import { addSpeakers } from './speakers'
 import { addNewYearTree } from './tree'
+import { addMusicOperator } from './operator'
 
 export type Box = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void
 export type Shadow = (x: number, y: number, z: number, w: number, d: number) => void
@@ -173,5 +174,8 @@ export function buildHall(scene: Scene) {
   contacts.forEach((matrix, i) => shadows.setMatrixAt(i, matrix))
   shadows.renderOrder = 2
   room.add(shadows)
-  return { updateTree: addNewYearTree(room), updateSnow, updateLights: addDiscoLights(room) }
+  return {
+    updateTree: addNewYearTree(room), updateSnow, updateLights: addDiscoLights(room),
+    ...addMusicOperator(scene),
+  }
 }

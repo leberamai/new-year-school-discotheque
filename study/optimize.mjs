@@ -1,14 +1,17 @@
-// Offline experiment for the first Humanoit Game-ready GLB. Run from the repo root.
+// Run from the repo root. Pass --dj to process the seated operator instead of the student.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { MeshoptEncoder as encoder, MeshoptDecoder as decoder, MeshoptSimplifier as simplifier } from 'meshoptimizer'
 import { chromium } from 'playwright'
 
-const base = 'private/characters/humanoit/student-01'
+const dj = process.argv.includes('--dj')
+const base = 'private/characters/humanoit/' + (dj ? 'dj-elder' : 'student-01')
 const input = readFileSync(base + '.glb')
 const jsonEnd = 20 + input.readUInt32LE(12)
 const source = JSON.parse(input.toString('utf8', 20, jsonEnd))
-const profiles = {
+const profiles = dj ? {
+  balanced: { ratio: 0.38, body: 1,   size: 1024, eyes: 384, quality: 0.90, precision: 18 },
+} : {
   detail:   { ratio: 1,    body: 1,    tights: 1,    hair: 1,    size: 1024, quality: 0.94, precision: 19 },
   balanced: { ratio: 0.21, body: 0.42, tights: 0.55, hair: 0.63, size: 640,  quality: 0.82, precision: 16 },
   compact:  { ratio: 0.08, body: 0.26, tights: 0.46, hair: 0.36, size: 448,  quality: 0.70, precision: 15 },
@@ -21,7 +24,24 @@ function view(index) {
 }
 
 function read(index) {
-  const { bufferView, componentType, byteOffset = 0, count, type } = source.accessors[index]
+  const { bufferView, componentType, byteOffset = 0, count, type, sparse } = source.accessors[index]
+  if (sparse) {
+    // The DJ stores only the vertices displaced by each expression.
+    assert.equal(bufferView, undefined)
+    assert.equal(type, 'VEC3')
+    assert.equal(componentType, 5126)
+    assert.equal(sparse.indices.componentType, 5125)
+    const indices = view(sparse.indices.bufferView)
+    const values = view(sparse.values.bufferView)
+    const result = new Float32Array(count * 3)
+    for (let i = 0; i < sparse.count; i++) {
+      const vertex = indices.readUInt32LE((sparse.indices.byteOffset ?? 0) + i * 4)
+      for (let k = 0; k < 3; k++) {
+        result[vertex * 3 + k] = values.readFloatLE((sparse.values.byteOffset ?? 0) + (3 * i + k) * 4)
+      }
+    }
+    return result
+  }
   const data = view(bufferView)
   const ArrayType = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[componentType]
   const width = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type]
@@ -138,6 +158,10 @@ function attribute(out, key, index, remap, count, precision, values) {
 
 function packMesh(out, primitives, name, profile) {
   const attrs = primitives[0].attributes
+  // The four parts of the footwear and trousers use independent vertex buffers.
+  if (primitives.some(p => p.attributes.POSITION !== attrs.POSITION)) {
+    return primitives.flatMap(p => packMesh(out, [p], name, profile))
+  }
   const positions = read(attrs.POSITION).slice()
   const normals = read(attrs.NORMAL)
   // Independent simplification can pull the fabric inside the bent leg.
@@ -147,15 +171,20 @@ function packMesh(out, primitives, name, profile) {
   const parts = primitives.map(p => {
     assert.deepEqual(p.attributes, attrs)
     const indices = Uint32Array.from(read(p.indices))
-    if (profile.ratio === 1) return indices
+    // Keep the ribbing and the original contact line with the skin in close-ups.
+    if (profile.ratio === 1 || (dj && ['neck', 'cuffs'].includes(source.materials[p.material].name))) {
+      return indices
+    }
     // Preserve UV seams on the face, hair silhouettes and the fit over bent knees.
-    const ratio = {
+    const ratio = dj ? ({
+      'Slouch knit': profile.ratio, 'Trousers and oxfords': profile.ratio, 'Fitted body': profile.body,
+    }[name] ?? 1) : {
       'Fitted body': profile.body, 'Sheer tights': profile.tights, 'Baked hair cards': profile.hair,
     }[name] ?? profile.ratio
     const target = Math.max(24, Math.round(indices.length / 3 * ratio) * 3)
     if (target >= indices.length) return indices
     const [reduced] = simplifier.simplifyWithAttributes(indices, positions, 3, normals, 3,
-      [0.02, 0.02, 0.02], null, target, 0.02, ['Prune'])
+      [0.02, 0.02, 0.02], null, target, dj ? 0.003 : 0.02, dj ? ['LockBorder'] : ['Prune'])
     return reduced.length ? reduced : indices
   })
   // Remap all material groups together to keep their shared vertex streams.
@@ -178,7 +207,10 @@ function packMesh(out, primitives, name, profile) {
     offset += part.length
     const small = count < 65536
     const indices = out.compressed(small ? Uint16Array.from(part) : part, part.length, 'SCALAR', small ? 5123 : 5125)
-    return { attributes, indices, material }
+    const targets = dj ? primitives[i].targets?.map(({ POSITION }) => ({
+      POSITION: attribute(out, 'POSITION', POSITION, remap, count, 14, read(POSITION)),
+    })) : undefined
+    return { attributes, indices, material, targets }
   })
 }
 
@@ -207,8 +239,9 @@ async function optimize(page, profile) {
       continue
     }
     if (node.skin !== undefined) node.skin = 0
-    const primitives = packMesh(out, source.meshes[node.mesh].primitives, node.name, profile)
-    node.mesh = g.meshes.push({ primitives }) - 1
+    const mesh = source.meshes[node.mesh]
+    const primitives = packMesh(out, mesh.primitives, node.name, profile)
+    node.mesh = g.meshes.push(dj ? { ...mesh, primitives } : { primitives }) - 1
     for (const p of primitives) {
       const material = structuredClone(source.materials[p.material])
       // Only copy textures referenced by a retained material.
@@ -224,12 +257,16 @@ async function optimize(page, profile) {
       p.material = g.materials.push(material) - 1
     }
   }
-  for (const [index, id] of textures) {
-    const { sampler, source: image } = source.textures[index]
-    const limit = image === 5 || image === 6 ? profile.size / 3 : profile.size
-    const bytes = await webp(page, source.images[image], limit, profile.quality)
-    g.images.push({ mimeType: 'image/webp', bufferView: out.raw(bytes) })
-    g.textures.push({ sampler, extensions: { EXT_texture_webp: { source: id } } })
+  const images = new Map()
+  for (const index of textures.keys()) {
+    const { sampler, source: image, name } = source.textures[index]
+    if (!images.has(image) || !dj) {
+      const small = dj ? name === 'Iris stroma and sclera' : image === 5 || image === 6
+      const limit = small ? profile.eyes ?? profile.size / 3 : profile.size
+      const bytes = await webp(page, source.images[image], limit, profile.quality)
+      images.set(image, g.images.push({ mimeType: 'image/webp', bufferView: out.raw(bytes) }) - 1)
+    }
+    g.textures.push({ sampler, extensions: { EXT_texture_webp: { source: images.get(image) } } })
   }
   return out.finish()
 }
@@ -241,11 +278,11 @@ try {
   const sizes = { original: input.length }
   for (const [name, profile] of Object.entries(profiles)) {
     const glb = await optimize(page, profile)
-    writeFileSync(base + '-' + name + '.glb', glb)
+    writeFileSync(dj ? 'src/operator.glb' : base + '-' + name + '.glb', glb)
     sizes[name] = glb.length
     console.log(name, glb.length)
   }
-  writeFileSync(base + '.variants.json', JSON.stringify(sizes))
+  if (!dj) writeFileSync(base + '.variants.json', JSON.stringify(sizes))
 } finally {
   await browser.close()
 }

@@ -18,7 +18,7 @@ async function start() {
     loader.loadAsync(new URL('./man.glb', import.meta.url).href),
   ])
   const scene = new Scene()
-  buildHall(scene)
+  const { updateOperator, operatorReady } = buildHall(scene)
   const { x, z } = hall.chairs.rows[0][0]
   const fill = new SpotLight(0xffe1c9, 32, 7, 0.72, 0.8)
   fill.position.set(x + 3, 3.7, z - 1.4)
@@ -49,6 +49,7 @@ async function start() {
   const pause = document.querySelector<HTMLButtonElement>('#pause')!
   let activeView: HTMLButtonElement | undefined
   let needsFrame = true
+  operatorReady.then(() => { needsFrame = true })
   controls.addEventListener('change', () => { needsFrame = true })
   let animateStudent: ((seconds: number, sitting: boolean) => void) | undefined
   let sitting = false
@@ -99,11 +100,19 @@ async function start() {
       activeView = button
     }
     if (!activeView) button.click()
+    return button
   }
   addView('Общий вид', [3.15, eyeHeight, -1.75], [0.86, 0.8, 0.46])
   addView('Танец', [3.1, 1.02, -1.08], [1.45, 0.77, 0.85])
   addView('Посадка', [0.36, 0.64, -2.38], [0.15, 0.69, 0])
   addView('Вблизи', [2.03, eyeHeight, 0.4], [1.45, 1.45, 0.85], true)
+  const seat = hall.operatorSeat
+  const dj = addView('Диджей', [seat.x - x - 0.34, seat.y + 1.4, seat.z - z - 1.06],
+    [seat.x - x, seat.y + 1.16, seat.z - z - 0.2])
+  if (new URLSearchParams(location.search).has('dj')) {
+    await operatorReady
+    dj.click()
+  }
 
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -132,6 +141,7 @@ async function start() {
     if (woman.scene.visible) move(seconds)
     if (man.scene.visible) sit(seconds)
     animateStudent?.(seconds, sitting)
+    updateOperator(seconds, 0)
     renderer.render(scene, camera)
   })
 }

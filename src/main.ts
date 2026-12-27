@@ -14,7 +14,7 @@ if (!context) {
 
 const renderer = new WebGLRenderer({ canvas, context })
 const scene = new Scene()
-const { updateTree, updateSnow, updateLights } = buildHall(scene)
+const { updateTree, updateSnow, updateLights, updateOperator } = buildHall(scene)
 const camera = new PerspectiveCamera(62, 1, 0.04, 35)
 camera.position.set(hall.halfWidth - 1.05 * hallScale, eyeHeight, hall.entranceZ)
 camera.lookAt(0, 1.45, -2.55 * hallScale)
@@ -53,6 +53,7 @@ function animate(time: number) {
     lastFrame = time
     updateSnow(time / 1000)
     updateTree(time / 1000, music.beat)
+    updateOperator(time / 1000, music.beat)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(animate)
