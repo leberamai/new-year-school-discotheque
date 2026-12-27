@@ -25,6 +25,23 @@ before(async () => {
     deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.25 : 1,
   })
   page = await context.newPage()
+  // Capture the actual camera transform sent to WebGL. Snow, reflections and
+  // moving lights can change the image even when this matrix is identical.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const locations = new WeakSet()
+    const lookup = gl.getUniformLocation
+    const upload = gl.uniformMatrix4fv
+    gl.getUniformLocation = function (program, name) {
+      const location = lookup.call(this, program, name)
+      if (location && name === 'viewMatrix') locations.add(location)
+      return location
+    }
+    gl.uniformMatrix4fv = function (location, transpose, data, ...rest) {
+      if (locations.has(location)) window.lastView = Array.from(data)
+      return upload.call(this, location, transpose, data, ...rest)
+    }
+  })
   const start = new Date('2026-12-28T18:00:00Z')
   await page.clock.install({ time: start })
   await page.clock.pauseAt(new Date(start.getTime() + 1000))
@@ -48,6 +65,12 @@ after(async () => {
 })
 
 const sampleSize = { width: 80, height: 45 }
+
+async function cameraView() {
+  const matrix = await page.evaluate(() => window.lastView)
+  assert.equal(matrix?.length, 16, 'renderer supplied the view matrix')
+  return matrix
+}
 
 // Sample the displayed frame, including WebGL canvases with a discarded back buffer.
 async function frame(smoothing = 'low') {
@@ -667,7 +690,7 @@ test('Esc during a walk releases the mouse and freezes only the Player until ret
   await page.keyboard.press('b')
   await page.keyboard.down('w')
   await advance(300)
-  const beforeMenu = await frame()
+  const beforeMenu = await cameraView()
   await page.keyboard.press('Escape')
   const resume = page.getByRole('button', { name: 'Вернуться в зал' })
   await resume.waitFor({ timeout: 3000 })
@@ -688,10 +711,10 @@ test('Esc during a walk releases the mouse and freezes only the Player until ret
   }, time, { timeout: 2000 })
   await resume.click()
   assert.ok(await page.locator('main').isHidden())
+  assert.deepEqual(await cameraView(), beforeMenu, 'same view on return')
   const back = await frame()
-  assert.ok(sameView(beforeMenu, back), 'same view on return')
   await advance(500)
-  assert.ok(sameView(back, await frame()), 'no leftover momentum')
+  assert.deepEqual(await cameraView(), beforeMenu, 'no leftover momentum')
   assert.ok(difference(back, await walk('w', 700)) > 3, 'walking resumes')
 })
 
@@ -1059,25 +1082,27 @@ test('a chair at the end of a row blocks sitting through it on the next seat', a
 test('E needs a nearby chair in view and eases the Player into a seat by the windows', async () => {
   // Avoid bass flashes while comparing stationary camera views.
   await enterHall([pulses('quiet.wav', 30, 30)])
-  const distant = await frame()
+  const distant = await cameraView()
   await page.keyboard.press('e')
   await advance(700)
-  assert.ok(sameView(distant, await frame()), 'no seat across the hall')
+  assert.deepEqual(await cameraView(), distant, 'no seat across the hall')
 
   await walk('w', 4000)
   await turnTo(100, 170)
-  const lookingUp = await frame()
+  const lookingUp = await cameraView()
   await page.keyboard.press('e')
   await advance(700)
-  assert.ok(sameView(lookingUp, await frame()), 'looking above the chairs')
+  assert.deepEqual(await cameraView(), lookingUp, 'looking above the chairs')
 
   await turnTo(100, 650)
   const chair = await frame()
+  const standingView = await cameraView()
   await page.keyboard.press('e')
   await advance(200)
   const turning = await frame()
   await advance(600)
   const seated = await frame()
+  assert.notDeepEqual(await cameraView(), standingView, 'camera follows the seating transition')
   assert.ok(difference(chair, turning) > 5, 'starts sitting down')
   assert.ok(difference(turning, seated) > 5, 'finishes turning towards the Dance Floor')
   assert.ok(await page.locator('main').isHidden())
