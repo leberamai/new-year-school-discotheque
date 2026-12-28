@@ -2,6 +2,7 @@ import { Group, MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { chairClearance, eyeHeight, hall, playerRadius, type Seat } from './layout'
 import { lookForChair, sitDown, standUp, type Footprint } from './seating'
 import type { Student } from './students'
+import { footprint } from './student-life'
 
 const speed = 2.4
 const quickSpeed = 3.6
@@ -9,9 +10,11 @@ const acceleration = 12 // m/s²
 const sensitivity = 0.003
 
 export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: () => void, students: Student[]) {
-  const occupied = new Set(students.flatMap(student => student.activity === 'sit' ? [student.seat] : []))
-  const roundObstacles = [{ x: 0, z: 0, radius: hall.treeRadius }, ...students.map(footprint)]
-  const availableChair = () => lookForChair(camera, occupied, roundObstacles)
+  const roundObstacles = () => [{ x: 0, z: 0, radius: hall.treeRadius }, ...students.map(footprint)]
+  function availableChair() {
+    const occupied = new Set(students.flatMap(s => s.seat ? [s.seat] : []))
+    return lookForChair(camera, occupied, roundObstacles())
+  }
   camera.rotation.reorder('YXZ')
   // Move only the view sideways. Walking, seating and sound keep the Player's position.
   const cameraRig = new Group()
@@ -32,14 +35,17 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let dip = 0
   let rebound = 0
   let seat: Seat | undefined
+  let leaving: Seat | undefined
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
   const hint = document.querySelector<HTMLElement>('#chair-hint')!
   const danceHint = document.querySelector<HTMLElement>('#dance-hint')!
   let danceStarted = 0
   let recheckChair = false
+  let watchingChairs = false
   function updateHint() {
     const standing = active && !dancing && !seat && !transition
+    watchingChairs = standing && Math.abs(camera.position.x) > 4
     // A backrest can come back into view as the dance settles. Opening the menu cancels this check.
     recheckChair = standing && danceBlend > 0
     hint.hidden = !standing || !availableChair()
@@ -63,6 +69,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     if (seat && (event.code === 'KeyE' || stepKey)) {
       if (event.repeat) return
       transition = standUp(camera, seat)
+      leaving = seat
       seat = undefined
     } else if (event.code === 'KeyE' && !event.repeat && !transition) {
       seat = availableChair()
@@ -142,6 +149,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       if (transition) {
         if (transition(seconds)) {
           transition = undefined
+          leaving = undefined
           if (seat) seatedYaw = camera.rotation.y
           else height = targetHeight = fromHeight = camera.position.y
           updateHint()
@@ -168,7 +176,8 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       // A long frame must not carry us past the centre of a thin handrail.
       const parts = Math.max(1, Math.ceil(step.length() / playerRadius))
       step.divideScalar(parts)
-      for (let i = 0; i < parts; i++) move(camera.position, step, velocity, roundObstacles)
+      const bodies = roundObstacles()
+      for (let i = 0; i < parts; i++) move(camera.position, step, velocity, bodies)
       distance = Math.hypot(camera.position.x - x, camera.position.z - z)
       const nextHeight = eyeHeight + rearRiserHeight(camera.position)
       if (nextHeight !== targetHeight) {
@@ -213,7 +222,14 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     lastTime = performance.now()
     void lockPointer()
   }
-  return { resume, update, cameraRig }
+  return {
+    resume, update, cameraRig,
+    get seat() { return seat ?? leaving },
+    refreshChair() {
+      // Keep the menu return clear until the Player moves or turns again.
+      if (watchingChairs) updateHint()
+    },
+  }
 }
 
 const { chairs, rearRiser, desk, stage, speakers, piano } = hall
@@ -260,12 +276,6 @@ const obstacles = [
     end: hall.halfLength,
   })),
 ]
-
-function footprint({ x, z, yaw, activity }: Student) {
-  // The row already blocks the cushion. Cover the knees in front of it.
-  if (activity === 'sit') return { x: x + 0.32 * Math.sin(yaw), z, radius: 0.24 }
-  return { x, z, radius: activity === 'dance' ? 0.39 : 0.28 }
-}
 
 function move(position: Vector3, step: Vector3, velocity: Vector3, roundObstacles: Footprint[]) {
   const previousZ = position.z

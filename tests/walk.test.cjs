@@ -469,6 +469,13 @@ async function enterHall(files = 'tests/fixtures/tap.wav') {
   await enterFromMenu(files)
 }
 
+// A fixed route tests the geometry of the steps and aisles. Pause the Track
+// so that a Student cannot randomly cross the route halfway through the walk.
+async function enterForLayoutWalk() {
+  await enterHall()
+  await page.locator('audio').evaluate(audio => audio.pause())
+}
+
 async function enterFromMenu(files) {
   await chooseTracks(files)
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
@@ -771,7 +778,7 @@ test('the dance follows a quiet Track, rhythmic hits and a return to quiet', asy
 })
 
 test('walk from the entrance up the Stage steps, look back across the hall and descend', async () => {
-  await enterHall()
+  await enterForLayoutWalk()
   const entrance = await frame()
   const crossing = await walk('w', 2015)
   assert.ok(difference(entrance, crossing) > 10, 'walked into the hall')
@@ -845,19 +852,19 @@ test('quick steps stop at the Stage equipment and curtains but leave a way back'
   await page.keyboard.up('Shift')
 })
 
-test('a chatting pair stops quick steps and leaves space to pass on the door side', async () => {
+test('dancing Students stop quick steps and leave space to pass on the door side', async () => {
   await enterHall()
   await turnTo(635, 490)
   await walk('a', 380) // Line up with the nearer partner, looking back at the Stage.
   await page.keyboard.down('Shift')
-  const stopped = await walk('s', 650)
-  assert.ok(sameView(stopped, await walk('s', 350)), 'cannot back through a Student')
+  const stopped = await walk('s', 650, 'high')
+  assert.ok(sameView(stopped, await walk('s', 350, 'high')), 'cannot back through a Student')
   await page.keyboard.up('Shift')
   const beside = await walk('d', 380)
   assert.ok(!sameView(beside, await walk('s', 1200)), 'can continue along the wall')
 })
 
-test('E cannot slide through a chatting Student to reach a free chair', async () => {
+test('E cannot slide through a dancing Student to reach a free chair', async () => {
   await enterHall()
   await turnTo(635)
   await walk('s', 1600)
@@ -1117,7 +1124,7 @@ test('the New Year Tree blocks a direct approach and allows a diagonal step alon
 })
 
 test('each Rear Riser tier has usable seats beside the centre aisle facing the Stage', async () => {
-  await enterHall()
+  await enterForLayoutWalk()
   await page.keyboard.press('b')
   await turnTo(635)
   await walk('a', 3100)
@@ -1214,7 +1221,7 @@ for (const { pace, quick, speed, brakingMs } of [
   { pace: 'quick steps without bob', quick: true, speed: 3.6, brakingMs: 300 },
 ]) {
   test(`${pace} around the New Year Tree and up and down the Rear Riser`, async () => {
-    await enterHall()
+    await enterForLayoutWalk()
     await turnTo(635, 490)
     // Average the fine floorboards before comparing the two ends of the route.
     const entrance = await frame('high')

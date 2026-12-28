@@ -61,7 +61,8 @@ function animate(time: number) {
     updateSnow(time / 1000)
     updateTree(time / 1000, music.beat)
     updateOperator(time / 1000, music.beat)
-    updateStudents(time / 1000, music.dance)
+    updateStudents(time / 1000, music.dance, audio.paused ? 0 : deltaSeconds, camera.position, walk?.seat)
+    walk?.refreshChair()
     renderer.render(scene, camera)
   }
   requestAnimationFrame(animate)

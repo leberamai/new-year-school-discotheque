@@ -1,4 +1,4 @@
-const { test } = require('node:test')
+const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 
@@ -12,15 +12,18 @@ async function skeleton(id) {
   return model.scene
 }
 
-test('dancing Students step sideways and forward without jumping or sliding between poses', async t => {
+let server, students
+before(async () => {
   const { createServer } = await import('vite')
+  server = await createServer({ server: { middlewareMode: true, hmr: false } })
+  students = (await server.ssrLoadModule('/src/students.ts')).students
+})
+after(() => server?.close())
+
+test('dancing Students step sideways and forward without jumping or sliding between poses', async () => {
   const { Vector3 } = await import('three')
-  const server = await createServer({ server: { middlewareMode: true, hmr: false } })
-  t.after(() => server.close())
   const { studentDance } = await server.ssrLoadModule('/src/dance.ts')
-  const { students } = await server.ssrLoadModule('/src/students.ts')
   for (const [i, student] of students.entries()) {
-    if (student.activity !== 'dance') continue
     const root = await skeleton(student.id)
     const feet = ['Left', 'Right'].map(side => root.getObjectByName('mixamorig' + side + 'Foot'))
     const start = feet.map(foot => foot.getWorldPosition(new Vector3()))
@@ -48,4 +51,78 @@ test('dancing Students step sideways and forward without jumping or sliding betw
     }
     assert.ok(sideways > 0.05 && forward > 0.08, student.id + ' missing a step pattern')
   }
+})
+
+test('each Student takes a break, leaves the chair and rejoins the Dance Floor', async () => {
+  const { studentLife, footprint } = await server.ssrLoadModule('/src/student-life.ts')
+  const { hall } = await server.ssrLoadModule('/src/layout.ts')
+  const crowd = students.map(s => ({ ...s }))
+  const player = hall.chairs.rows[1][3]
+  let seed = 11
+  const advance = studentLife(crowd, () => (seed = seed * 16807 % 2147483647) / 2147483647)
+  const seated = new Map()
+  const returned = new Set()
+  const visited = new Set()
+  const dt = 1 / 15
+  for (let frame = 0; frame < 240 / dt; frame++) {
+    const previous = crowd.map(s => ({ ...s }))
+    advance(dt, player, player)
+    const occupied = new Set([player])
+    const bodies = []
+    for (const [i, s] of crowd.entries()) {
+      const old = previous[i]
+      assert.ok(Math.hypot(old.x - s.x, old.z - s.z) <= 1.4 * dt, s.id + ' jumped')
+      assert.ok(Math.hypot(s.x, s.z) >= hall.treeRadius + 0.36, s.id + ' entered the tree')
+      const body = footprint(s)
+      for (const other of bodies) {
+        assert.ok(Math.hypot(body.x - other.x, body.z - other.z) >= body.radius + other.radius,
+          s.id + ' crossed another Student')
+      }
+      bodies.push(body)
+      if (s.seat) {
+        assert.ok(!occupied.has(s.seat), 'chair already reserved')
+        occupied.add(s.seat)
+      }
+      if (s.activity === 'sit') {
+        assert.equal(s.seated, 1)
+        assert.ok(Math.hypot(s.x - s.seat.x, s.z - s.seat.z) < 0.03)
+        if (old.activity !== 'sit') seated.set(s.id, frame)
+      } else if (s.activity === 'dance') {
+        assert.equal(s.seat, undefined)
+        assert.equal(s.seated, 0)
+        if (seated.has(s.id)) {
+          assert.ok((frame - seated.get(s.id)) * dt >= 11, 'rest ended too early')
+          returned.add(s.id)
+        }
+        if (Math.hypot(s.x - students[i].x, s.z - students[i].z) > 0.8) visited.add(s.id)
+      }
+    }
+  }
+  assert.equal(returned.size, 20)
+  assert.equal(visited.size, 20)
+})
+
+test('a Student waits for space to stand and gives the chair back to the Player', async () => {
+  const { studentLife, footprint } = await server.ssrLoadModule('/src/student-life.ts')
+  const { lookForChair } = await server.ssrLoadModule('/src/seating.ts')
+  const { PerspectiveCamera } = await import('three')
+  const crowd = students.map(s => ({ ...s }))
+  const student = crowd.find(s => s.activity === 'sit')
+  const chair = student.seat
+  const camera = new PerspectiveCamera()
+  let seed = 31
+  const advance = studentLife(crowd, () => (seed = seed * 16807 % 2147483647) / 2147483647)
+  const selection = () => lookForChair(camera, new Set(crowd.map(s => s.seat)), crowd.map(footprint))
+  camera.position.set(chair.x + 1, 1.58, chair.z)
+  camera.lookAt(chair.x, 0.7, chair.z)
+  for (let i = 0; i < 100; i++) advance(0.1, camera.position)
+  assert.equal(student.activity, 'sit', 'no room to stand in front of the Player')
+  assert.equal(selection(), undefined)
+  camera.position.x = chair.x + 1.43
+  camera.lookAt(chair.x, 0.7, chair.z)
+  for (let i = 0; i < 400; i++) {
+    advance(0.1, camera.position)
+    if (student.activity === 'dance' && selection() === chair) return
+  }
+  assert.fail('the chair never became available again')
 })

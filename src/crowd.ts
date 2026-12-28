@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { students, type Student } from './students'
 import { glow } from './surfaces'
-import { joint } from './joint'
+import { studentLife } from './student-life'
+import type { Seat } from './layout'
 import { studentDance } from './dance'
 import type { DanceRhythm } from './rhythm'
 
@@ -46,103 +47,45 @@ function prepare(root: Object3D) {
   root.position.y = 0.002 - sole * scale
 }
 
-function motion(root: Object3D, student: Student, index: number) {
-  if (student.activity === 'dance') return studentDance(root, index)
-  const bone = (name: string) => root.getObjectByName('mixamorig' + name)!
-  const rotate = (name: string) => joint(root, 'mixamorig' + name)
-  const hips = bone('Hips')
-  const rest = hips.position.clone()
-  const spine = rotate('Spine1')
-  const head = rotate('Head')
-  const sides = ['Left', 'Right'].map(side => ({
-    sign: side === 'Left' ? 1 : -1,
-    thigh: rotate(side + 'UpLeg'),
-    knee: rotate(side + 'Leg'),
-    ankle: rotate(side + 'Foot'),
-    arm: rotate(side + 'Arm'),
-    elbow: rotate(side + 'ForeArm'),
-    hand: rotate(side + 'Hand'),
-  }))
-
-  // Both knees bend symmetrically, so one ankle gives the pelvis correction.
-  const foot = bone('LeftFoot')
-  const point = new Vector3()
-  // Measure the correction in the hips' parent space, including scaled students.
-  const anklePosition = () => hips.parent!.worldToLocal(foot.getWorldPosition(point))
-  const planted = anklePosition().clone()
-
-  function bendLegs(bend: number, shin = 1.08 * bend) {
-    for (const { thigh, knee, ankle } of sides) {
-      thigh(-bend)
-      knee(bend + shin)
-      ankle(-shin)
-    }
-    hips.position.copy(rest)
-    const current = anklePosition()
-    hips.position.y += planted.y - current.y
-    if (student.activity !== 'sit') hips.position.z += planted.z - current.z
-  }
-
-  if (student.activity === 'sit') {
-    bendLegs(student.bend, 0.03)
-    for (const { sign, arm, elbow, hand } of sides) {
-      arm(-0.18, 0, -sign * 0.53)
-      elbow(0.15, -sign * 0.79)
-      hand(-0.18)
-    }
-    return (seconds: number) => {
-      const turn = Math.sin(seconds * 1.2)
-      spine(0.07, 0.03 * turn)
-      head(-0.16, 0.16 * turn)
-    }
-  }
-
-  bendLegs(0.04)
-  return (seconds: number) => {
-    const turn = Math.sin(seconds * 1.2)
-    spine(0.02, 0.07 * turn)
-    head(0.07 * Math.sin(3 * seconds), -0.1 * turn)
-    for (const { sign, arm, elbow } of sides) {
-      const gesture = Math.max(0, sign * turn)
-      arm(0.06 - 0.19 * gesture, 0, -sign * 0.51)
-      elbow(-0.17 - 0.88 * gesture, -sign * 0.32)
-    }
-  }
-}
-
 export function addStudents(scene: Object3D) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  let advance: ReturnType<typeof studentLife> | undefined
   const animations: Array<(seconds: number, rhythm: DanceRhythm) => void> = []
   const shadow = new Mesh(new PlaneGeometry(1.25, 0.85).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ map: glow(), color: 0x080411, transparent: true, opacity: 0.78, depthWrite: false }))
   shadow.renderOrder = 2
   async function place(student: Student, i: number) {
-    const { id, x, z, yaw, activity } = student
+    const { id } = student
     const url = new URL(`./students/student_${id}.glb`, import.meta.url)
     const { scene: root } = await loader.loadAsync(url.href)
     prepare(root)
-    const animate = motion(root, student, i)
-    root.position.x = x
-    root.position.z = z
-    root.rotation.y = yaw
-    const update = (seconds: number, rhythm: DanceRhythm) => animate(seconds + i * 0.37, rhythm)
-    update(0, { beats: 0, energy: 0, accent: 0 })
-    animations.push(update)
-    if (activity !== 'sit') {
-      const contact = shadow.clone()
+    const animate = studentDance(root, i)
+    const contact = shadow.clone()
+    function update(seconds: number, rhythm: DanceRhythm) {
+      const { x, z, yaw } = student
+      root.position.x = x
+      root.position.z = z
+      root.rotation.y = yaw
       contact.position.set(x, 0.005, z)
       contact.rotation.y = yaw
-      scene.add(contact)
+      animate(seconds + i * 0.37, rhythm, student)
     }
-    scene.add(root)
+    update(0, { beats: 0, energy: 0, accent: 0 })
+    animations.push(update)
+    scene.add(contact, root)
     return student
   }
 
   const ready = Promise.all(students.map((student, i) =>
-    place(student, i).catch(error => console.warn('Student unavailable', student.id, error))
-  )).then(results => results.filter(student => student !== undefined))
+    place({ ...student }, i).catch(error => console.warn('Student unavailable', student.id, error))
+  )).then(results => {
+    const present = results.filter(student => student !== undefined)
+    advance = studentLife(present)
+    return present
+  })
 
-  function updateStudents(seconds: number, rhythm: DanceRhythm) {
+  function updateStudents(seconds: number, rhythm: DanceRhythm, dt: number, player: { x: number, z: number }, seat?: Seat) {
+    advance?.(dt, player, seat)
     for (const animate of animations) animate(seconds, rhythm)
   }
   return { ready, updateStudents }

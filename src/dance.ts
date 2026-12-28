@@ -1,10 +1,20 @@
-import { Euler, MathUtils, Quaternion, type Object3D } from 'three'
+import { Euler, MathUtils, Quaternion, Vector3, type Object3D } from 'three'
 import { dancingLeg } from './footwork'
 import { joint } from './joint'
 import type { DanceRhythm } from './rhythm'
+import type { Student } from './students'
 
 const { sin, cos, PI } = Math
 const { smoothstep } = MathUtils
+const standing = { dancing: 1, walking: 0, stride: 0, seated: 0, pivot: 0, turning: 0 }
+
+// During the support half of a stride the shoe travels backwards at the
+// exact speed of the root. Lift it on the way forward.
+function walkStep(phase: number) {
+  if (phase < 0.5) return { forward: 0.25 - phase, lift: 0 }
+  const t = (phase - 0.5) * 2
+  return { forward: -0.25 + 0.5 * smoothstep(t, 0, 1), lift: 0.084 * sin(PI * t) ** 2 }
+}
 
 // The three phrases use different footwork. Crossfade over two beats, with
 // staggered changes and a different favourite move for each Student.
@@ -55,6 +65,8 @@ function steps(sign: number) {
 export function studentDance(root: Object3D, index: number) {
   const hips = root.getObjectByName('mixamorigHips')!
   const neutral = hips.position.clone()
+  const scale = hips.parent!.getWorldScale(new Vector3()).y
+  const seatedDrop = neutral.y - (0.65 + 0.14 * (scale - 1)) / scale
   const rest = hips.quaternion.clone()
   const angles = new Euler()
   const pelvis = new Quaternion()
@@ -83,14 +95,23 @@ export function studentDance(root: Object3D, index: number) {
   const range = 0.86 + 0.14 * cos(seed)
   const halfTime = index === 3 || index === 8
 
-  return (seconds: number, { beats, energy, accent }: DanceRhythm) => {
+  return (seconds: number, { beats, energy, accent }: DanceRhythm,
+    motion: Pick<Student, keyof typeof standing> = standing) => {
+    const { dancing, walking, stride, seated } = motion
+    const gait = 2 * PI * stride
+    const sway = walking * sin(gait)
+    const rise = walking * (0.5 + 0.5 * cos(gait * 2))
+    const folding = sin(PI * seated)
+    const swivel = motion.turning * (1 - walking) * (1 - seated)
+    const pivot = motion.pivot * 2 * PI
+    const restLean = seated * (0.06 + 0.08 * cos(seed) + 0.035 * sin(seconds * 0.74 + seed))
     const beat = beats * (halfTime ? 0.5 : 1) + lead + 4 - delay
     const moves = mixMoves(beat, index)
     const { groove, step, rock } = moves
     const slow = PI * beat / 2
     const pulse = PI * beat
     const breath = sin(1.63 * seconds + seed)
-    const drive = range * energy * (1.55 - 0.55 * energy) * (0.9 + 0.1 * sin(0.53 * beat + seed))
+    const drive = dancing * range * energy * (1.55 - 0.55 * energy) * (0.9 + 0.1 * sin(0.53 * beat + seed))
     const bounce = 0.5 + 0.5 * cos(2 * pulse - 0.52)
     const weight = groove * cos(pulse - 0.32) + step * sin(slow + 0.2) - rock * cos(slow - 0.2)
     const twist = drive * (groove * sin(pulse - 0.6) + step * cos(slow) + rock * cos(slow + 0.25))
@@ -99,15 +120,22 @@ export function studentDance(root: Object3D, index: number) {
     const lean = drive * (rock * 0.057 * cos(pulse - 0.45) - 0.022 * bounce)
 
     hips.position.copy(neutral)
-    hips.position.x += (0.074 + 0.065 * step) * shift + 0.011 * breath
+    hips.position.x += (0.074 + 0.065 * step) * shift + 0.011 * breath + 0.034 * sway
     hips.position.z += lean + 0.037 * rock * drive
-    pelvis.setFromEuler(angles.set(0.025 * drive, -0.16 * twist, 0.067 * shift))
+    pelvis.setFromEuler(angles.set(0.025 * drive, -0.16 * twist - 0.1 * walking * cos(gait), 0.067 * shift))
     hips.quaternion.copy(pelvis).multiply(rest)
-    let drop = 0.012 + dip + 0.002 * breath
+    let drop = MathUtils.lerp(0.012 + dip + 0.002 * breath + 0.041 * rise, seatedDrop, seated)
     for (const { sign, leg, footprint } of sides) {
       const { out, forward, lift } = footprint(beat, drive, moves)
       const heel = groove * Math.max(0, -weight * sign) ** 2
-      const limit = leg.plant(pelvis, out, forward, lift, drive * 0.18 * heel)
+      const foot = walkStep((stride + (sign === 1 ? 0 : 0.5)) % 1)
+      // Step around the supporting foot during a turn, even at the chair.
+      const pivotLift = 0.052 * Math.abs(swivel) * Math.max(0, -sign * sin(pivot)) ** 2
+      const seatReach = seated * (0.415 + sign * 0.056 * sin(seed))
+      const strideZ = foot.forward * walking - 0.065 * swivel * cos(pivot)
+      const limit = leg.plant(pelvis, out * dancing - 0.05 * walking,
+        forward * dancing + (strideZ + seatReach) / scale,
+        Math.max(lift * dancing + foot.lift * walking, pivotLift), drive * 0.18 * heel)
       drop = Math.max(drop, -limit)
     }
     hips.position.y -= drop
@@ -115,10 +143,12 @@ export function studentDance(root: Object3D, index: number) {
 
     // Let the ribs follow the hips and the head settle a little later.
     const roll = drive * sin(pulse - 0.68)
-    spine(0.045 + dip * 1.15 + lean, 0.26 * twist, -0.18 * shift + 0.05 * roll)
+    spine(0.045 + dip * 1.15 + lean + 0.39 * folding + restLean,
+      0.26 * twist + 0.19 * walking * cos(gait) + 0.11 * swivel, -0.18 * shift + 0.05 * roll)
     chest(0.014 * breath + 0.04 * drive * sin(pulse), 0.16 * twist + 0.09 * roll, -0.1 * roll)
-    head(-0.045 + 0.065 * drive * cos(2 * pulse - 1.22),
-      -0.12 * twist + 0.14 * sin(seconds * 0.71 + seed), 0.04 * shift + 0.05 * roll)
+    head(-0.045 + 0.065 * drive * cos(2 * pulse - 1.22) - restLean - 0.14 * folding + 0.08 * seated * energy * bounce,
+      -0.12 * twist + (0.14 + 0.16 * seated) * sin(seconds * 0.71 + seed) + 0.31 * motion.turning,
+      0.04 * shift + 0.05 * roll)
 
     for (const { sign, shoulder, arm, elbow, wrist } of sides) {
       const swing = sign * sin(pulse - 0.86)
@@ -127,12 +157,14 @@ export function studentDance(root: Object3D, index: number) {
       const open = step * (0.42 + 0.38 * reach) + groove * (0.21 + 0.17 * swing) + rock * 0.14
       const pump = rock * (0.2 - 0.58 * reach) + groove * (0.12 + 0.34 * swing) + step * 0.24 * swing
       shoulder(0, -sign * 0.14 * twist, sign * drive * (0.12 * swing + 0.25 * raise))
-      arm(0.09 - drive * (0.02 + pump + 0.79 * raise), -sign * 0.18 * drive,
-        sign * (-0.39 + drive * (open - 0.09 + 1.14 * raise)))
+      arm(0.09 - drive * (0.02 + pump + 0.79 * raise) + sign * 0.36 * walking * cos(gait)
+        - 0.27 * seated - 0.35 * folding, -sign * 0.18 * drive,
+        sign * (-0.39 + drive * (open - 0.09 + 1.14 * raise) - 0.14 * seated))
       const curl = groove * 0.98 + step * 0.5 + rock * (0.63 - 0.26 * reach)
-      elbow(0.22 - drive * (curl - 0.1 + 0.55 * raise + sign * 0.26 * sin(pulse - 1.1)),
-        -sign * (0.15 + drive * (0.4 + 0.17 * swing)))
-      wrist(0.19 * drive * sin(pulse - 1.45), 0, sign * 0.21 * drive * cos(slow - 0.92))
+      const lap = seated * (0.36 + 0.29 * cos(seed + sign * 0.52))
+      elbow(0.22 - drive * (curl - 0.1 + 0.55 * raise + sign * 0.26 * sin(pulse - 1.1))
+        - 0.23 * walking - 0.07 * seated, -sign * (0.15 + drive * (0.4 + 0.17 * swing) + lap))
+      wrist(0.19 * drive * sin(pulse - 1.45) - 0.18 * seated, 0, sign * 0.21 * drive * cos(slow - 0.92))
     }
   }
 }
