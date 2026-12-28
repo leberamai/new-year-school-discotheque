@@ -539,31 +539,35 @@ async function meterSpeakers() {
       if (target === this.context.destination) {
         const stereo = this.context.createChannelSplitter(2)
         connect.call(this, stereo)
-        window.meters = [0, 1].map(channel => {
+        const meters = [0, 1].map(channel => {
           const meter = this.context.createAnalyser()
           meter.fftSize = 32768
           stereo.connect(meter, channel)
           return meter
         })
+        window.sampleSpeakers = () => meters.map(meter => {
+          const samples = new Float32Array(meter.fftSize)
+          meter.getFloatTimeDomainData(samples)
+          return { samples, rate: meter.context.sampleRate }
+        })
       }
       return connect.call(this, target, ...ports)
     }
   })
+  return async analyse => {
+    // Audio runs in real time even when the animation clock is paused.
+    await page.waitForTimeout(1100)
+    return page.evaluate(analyse)
+  }
 }
 
 test('Crowd Ambience stays behind the Track and falls silent at zero volume', async t => {
   await openHall()
-  await meterSpeakers()
+  const read = await meterSpeakers()
   await enterFromMenu([pulses('steady.wav', 12000, 30)])
-  async function measure() {
-    await advance(450)
-    await page.waitForTimeout(1100)
-    return page.evaluate(() => {
-      const [left, right] = window.meters.map(meter => {
-        const data = new Float32Array(meter.fftSize)
-        meter.getFloatTimeDomainData(data)
-        return data
-      })
+  function measure() {
+    return read(() => {
+      const [{ samples: left }, { samples: right }] = window.sampleSpeakers()
       // The inverted half-level right channel cancels the test tone and its reflections.
       let total = 0, crowd = 0
       for (let i = 0; i < left.length; i++) {
@@ -573,32 +577,37 @@ test('Crowd Ambience stays behind the Track and falls silent at zero volume', as
       return { rms: Math.sqrt(total / left.length), ratio: Math.sqrt(crowd / total) }
     })
   }
+  await advance(450)
   const { rms, ratio } = await measure()
   t.diagnostic(`Crowd vs Track: ${(20 * Math.log10(ratio)).toFixed(1)} dB`)
   assert.ok(rms > 0.1 && ratio > 0.01 && ratio < 0.12, `expected quiet voices, got ${ratio}`)
+  // A volume change must also work between frames, including in a background tab.
   await page.locator('audio').evaluate(audio => { audio.volume = 0 })
   assert.ok((await measure()).rms < 0.00001)
 })
 
 test('the Assembly Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
   await openHall()
-  await meterSpeakers()
+  const read = await meterSpeakers()
   await enterFromMenu([pulses('stereo.wav', 20000)])
   await turnTo(635)
   async function measure() {
-    // Audio runs in real time even when the animation clock is paused.
-    await page.waitForTimeout(1100)
-    return page.evaluate(() => window.meters.map(meter => {
-      const samples = new Float32Array(meter.fftSize)
-      meter.getFloatTimeDomainData(samples)
-      const peak = Math.max(...samples)
-      // Count 10 ms windows with a faint tail between the pulses and silence.
-      const period = Math.round(meter.context.sampleRate / 100)
-      let reflections = 0
+    return read(() => window.sampleSpeakers().map(({ samples, rate }) => {
+      // Measure the 100 Hz test tone over each 10 ms period so a laugh
+      // between pulses cannot count as a reflection or set the stereo peaks.
+      const period = Math.round(rate / 100)
+      const amplitudes = []
       for (let i = 0; i + period <= samples.length; i += period) {
-        const level = Math.max(...samples.subarray(i, i + period)) / peak
-        if (level > 0.015 && level < 0.15) reflections++
+        let sine = 0, cosine = 0
+        for (let j = 0; j < period; j++) {
+          const phase = 2 * Math.PI * j / period
+          sine += samples[i + j] * Math.sin(phase)
+          cosine += samples[i + j] * Math.cos(phase)
+        }
+        amplitudes.push(2 * Math.hypot(sine, cosine) / period)
       }
+      const peak = Math.max(...amplitudes)
+      const reflections = amplitudes.filter(a => a > 0.015 * peak && a < 0.15 * peak).length
       return { peak, reflections }
     }))
   }

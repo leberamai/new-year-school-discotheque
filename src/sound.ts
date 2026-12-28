@@ -4,6 +4,11 @@ import { createDanceRhythm } from './rhythm'
 type ListenerPosition = { x: number, z: number }
 export type StereoLevels = [left: number, right: number]
 
+function ambienceUnavailable(error: unknown) {
+  console.warn('Crowd Ambience unavailable', error)
+  return undefined
+}
+
 function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode, listener: ListenerPosition,
   ambience: Promise<ArrayBuffer | undefined>) {
   const { speakers, halfLength } = hall
@@ -46,13 +51,26 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
     voices.loop = true
     voices.connect(crowd)
     voices.start()
-  }).catch(error => console.warn('Crowd Ambience unavailable', error))
+  }).catch(ambienceUnavailable)
+
+  const audio = source.mediaElement
+  function mixCrowd(level: number) {
+    // The loop averages about -22 dBFS. Follow quiet passages and cap loud ones.
+    const silent = document.hidden || audio.paused || audio.muted
+    const gain = silent ? 0 : Math.min(0.15 * level, 0.1 * audio.volume)
+    crowd.gain.setTargetAtTime(gain, context.currentTime, gain ? 0.08 : 0.025)
+  }
+  // Animation frames can stop in the background while the audio graph keeps playing.
+  const fadeCrowd = () => mixCrowd(0)
+  document.addEventListener('visibilitychange', fadeCrowd)
+  audio.addEventListener('pause', fadeCrowd)
+  audio.addEventListener('emptied', fadeCrowd)
+  audio.addEventListener('volumechange', () => {
+    if (audio.muted || !audio.volume) fadeCrowd()
+  })
 
   return (level: number) => {
-    const audio = source.mediaElement
-    // The loop has RMS ~0.09. Follow quiet passages and cap the mix at full volume.
-    const gain = audio.paused || audio.muted ? 0 : Math.min(0.15 * level, 0.1 * audio.volume)
-    crowd.gain.setTargetAtTime(gain, context.currentTime, 0.08)
+    mixCrowd(level)
     const next = volume()
     if (next === target) return
     target = next
@@ -63,10 +81,7 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
 export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) {
   const ambience = fetch(new URL('./crowd.mp3', import.meta.url))
     .then(response => response.arrayBuffer())
-    .catch(error => {
-      console.warn('Crowd Ambience unavailable', error)
-      return undefined
-    })
+    .catch(ambienceUnavailable)
   let updateSound: ((level: number) => void) | undefined
   const meters: AnalyserNode[] = []
   const channels: StereoLevels = [0, 0]
