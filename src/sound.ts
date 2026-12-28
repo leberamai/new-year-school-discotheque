@@ -4,7 +4,8 @@ import { createDanceRhythm } from './rhythm'
 type ListenerPosition = { x: number, z: number }
 export type StereoLevels = [left: number, right: number]
 
-function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode, listener: ListenerPosition) {
+function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode, listener: ListenerPosition,
+  ambience: Promise<ArrayBuffer | undefined>) {
   const { speakers, halfLength } = hall
   function volume() {
     const distance = Math.hypot(Math.abs(listener.x) - speakers.x, listener.z - speakers.z)
@@ -33,7 +34,25 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
     walls.connect(delay).connect(reflection).connect(output)
   }
 
-  return () => {
+  // One continuous loop across Track changes. Keep it out of the meters,
+  // Music-Reactive Lighting and the rhythm driving the Students.
+  const crowd = context.createGain()
+  crowd.gain.value = 0
+  crowd.connect(output)
+  void ambience.then(async bytes => {
+    if (!bytes) return
+    const voices = context.createBufferSource()
+    voices.buffer = await context.decodeAudioData(bytes)
+    voices.loop = true
+    voices.connect(crowd)
+    voices.start()
+  }).catch(error => console.warn('Crowd Ambience unavailable', error))
+
+  return (level: number) => {
+    const audio = source.mediaElement
+    // The loop has RMS ~0.09. Follow quiet passages and cap the mix at full volume.
+    const gain = audio.paused || audio.muted ? 0 : Math.min(0.15 * level, 0.1 * audio.volume)
+    crowd.gain.setTargetAtTime(gain, context.currentTime, 0.08)
     const next = volume()
     if (next === target) return
     target = next
@@ -42,7 +61,13 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
 }
 
 export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) {
-  let updateSound: (() => void) | undefined
+  const ambience = fetch(new URL('./crowd.mp3', import.meta.url))
+    .then(response => response.arrayBuffer())
+    .catch(error => {
+      console.warn('Crowd Ambience unavailable', error)
+      return undefined
+    })
+  let updateSound: ((level: number) => void) | undefined
   const meters: AnalyserNode[] = []
   const channels: StereoLevels = [0, 0]
   const samples = new Float32Array(4096)
@@ -53,7 +78,7 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
     const context = new AudioContext()
     await context.resume()
     const source = context.createMediaElementSource(audio)
-    updateSound = connectHallSound(context, source, listener)
+    updateSound = connectHallSound(context, source, listener, ambience)
     // Measure before room attenuation. Opposite phases must not cancel the light.
     const stereo = context.createChannelSplitter(2)
     source.connect(stereo)
@@ -74,7 +99,6 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
   audio.addEventListener('loadstart', rhythm.reset)
   audio.addEventListener('seeking', rhythm.reset)
   return (deltaSeconds: number) => {
-    updateSound?.()
     let bassPower = 0
     for (const [channel, meter] of meters.entries()) {
       meter.getFloatTimeDomainData(samples)
@@ -90,6 +114,7 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
     const transient = (target - level * 1.3) / (level + 0.08)
     const response = target > level ? 0.035 : 0.18
     level += (target - level) * (1 - Math.exp(-deltaSeconds / response))
+    updateSound?.(level)
     // Accent a rise above the recent bass, then fade even if the note continues.
     const bass = Math.sqrt(bassPower)
     const attack = (bass - 1.2 * recentBass - 0.005) / (0.035 + recentBass)

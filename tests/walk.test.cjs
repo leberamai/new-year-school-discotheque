@@ -531,8 +531,7 @@ function pulses(name, amplitude, pulseSeconds = 0.1, frequency = 100) {
   return wavFile(name, buffer)
 }
 
-test('the Assembly Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
-  await openHall()
+async function meterSpeakers() {
   // Meter the signal sent to the browser speakers, independent of the game's analyser.
   await page.evaluate(() => {
     const connect = AudioNode.prototype.connect
@@ -550,6 +549,40 @@ test('the Assembly Hall preserves stereo and softens the music from the speakers
       return connect.call(this, target, ...ports)
     }
   })
+}
+
+test('Crowd Ambience stays behind the Track and falls silent at zero volume', async t => {
+  await openHall()
+  await meterSpeakers()
+  await enterFromMenu([pulses('steady.wav', 12000, 30)])
+  async function measure() {
+    await advance(450)
+    await page.waitForTimeout(1100)
+    return page.evaluate(() => {
+      const [left, right] = window.meters.map(meter => {
+        const data = new Float32Array(meter.fftSize)
+        meter.getFloatTimeDomainData(data)
+        return data
+      })
+      // The inverted half-level right channel cancels the test tone and its reflections.
+      let total = 0, crowd = 0
+      for (let i = 0; i < left.length; i++) {
+        total += left[i] ** 2
+        crowd += ((left[i] + 2 * right[i]) / 3) ** 2
+      }
+      return { rms: Math.sqrt(total / left.length), ratio: Math.sqrt(crowd / total) }
+    })
+  }
+  const { rms, ratio } = await measure()
+  t.diagnostic(`Crowd vs Track: ${(20 * Math.log10(ratio)).toFixed(1)} dB`)
+  assert.ok(rms > 0.1 && ratio > 0.01 && ratio < 0.12, `expected quiet voices, got ${ratio}`)
+  await page.locator('audio').evaluate(audio => { audio.volume = 0 })
+  assert.ok((await measure()).rms < 0.00001)
+})
+
+test('the Assembly Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
+  await openHall()
+  await meterSpeakers()
   await enterFromMenu([pulses('stereo.wav', 20000)])
   await turnTo(635)
   async function measure() {

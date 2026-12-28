@@ -53,6 +53,41 @@ test('dancing Students step sideways and forward without jumping or sliding betw
   }
 })
 
+test('seated Students look around and shift their weight and hands while keeping their feet still', async () => {
+  const { Vector3 } = await import('three')
+  const { studentDance } = await server.ssrLoadModule('/src/dance.ts')
+  for (const [i, student] of students.entries()) {
+    const root = await skeleton(student.id)
+    const animate = studentDance(root, i)
+    const position = name => root.getObjectByName('mixamorig' + name).getWorldPosition(new Vector3())
+    const sitting = { ...student, seated: 1, dancing: 0 }
+    const pose = seconds => {
+      animate(seconds, { beats: 0, energy: 0, accent: 0 }, sitting)
+      const chest = root.getObjectByName('mixamorigSpine2')
+      return {
+        gaze: root.getObjectByName('mixamorigHead').getWorldDirection(new Vector3()),
+        neck: position('Neck'),
+        hands: ['Left', 'Right'].map(side => chest.worldToLocal(position(side + 'Hand'))),
+        feet: ['Left', 'Right'].map(side => position(side + 'Foot')),
+      }
+    }
+    const start = pose(0)
+    let turn = 0, lean = 0, gesture = 0
+    for (let frame = 1; frame <= 12 * 30; frame++) {
+      const { gaze, neck, hands, feet } = pose(frame / 30)
+      turn = Math.max(turn, gaze.angleTo(start.gaze))
+      lean = Math.max(lean, neck.distanceTo(start.neck))
+      for (const [j, hand] of hands.entries()) {
+        gesture = Math.max(gesture, hand.distanceTo(start.hands[j]))
+        assert.ok(feet[j].distanceTo(start.feet[j]) < 0.002, student.id + ' slid a foot')
+      }
+    }
+    assert.ok(gesture > 0.06, student.id + ' kept both hands still')
+    assert.ok(lean > 0.04, student.id + ' stayed upright')
+    assert.ok(turn > 0.35, student.id + ' never looked away')
+  }
+})
+
 test('each Student takes a break, leaves the chair and rejoins the Dance Floor', async () => {
   const { studentLife, footprint } = await server.ssrLoadModule('/src/student-life.ts')
   const { hall } = await server.ssrLoadModule('/src/layout.ts')

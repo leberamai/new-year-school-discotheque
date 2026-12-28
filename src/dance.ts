@@ -104,7 +104,14 @@ export function studentDance(root: Object3D, index: number) {
     const folding = sin(PI * seated)
     const swivel = motion.turning * (1 - walking) * (1 - seated)
     const pivot = motion.pivot * 2 * PI
-    const restLean = seated * (0.06 + 0.08 * cos(seed) + 0.035 * sin(seconds * 0.74 + seed))
+    // Look first, then settle onto one side. Leave a pause between glances.
+    const interval = 4.7 + 0.7 * cos(seed)
+    const time = seconds + index * 1.73
+    const phase = time % interval
+    const side = Math.floor(time / interval) % 2 ? -1 : 1
+    const glance = seated * side * smoothstep(phase, 0, 0.65) * (1 - smoothstep(phase, 1.8, 2.55))
+    const settle = seated * smoothstep(phase, 0.3, 1.3) * (1 - smoothstep(phase, 2.6, 3.85))
+    const restLean = seated * (0.02 + 0.05 * cos(seed)) + 0.17 * settle
     const beat = beats * (halfTime ? 0.5 : 1) + lead + 4 - delay
     const moves = mixMoves(beat, index)
     const { groove, step, rock } = moves
@@ -144,10 +151,11 @@ export function studentDance(root: Object3D, index: number) {
     // Let the ribs follow the hips and the head settle a little later.
     const roll = drive * sin(pulse - 0.68)
     spine(0.045 + dip * 1.15 + lean + 0.39 * folding + restLean,
-      0.26 * twist + 0.19 * walking * cos(gait) + 0.11 * swivel, -0.18 * shift + 0.05 * roll)
+      0.26 * twist + 0.19 * walking * cos(gait) + 0.11 * swivel + 0.12 * side * settle,
+      -0.18 * shift + 0.05 * roll - 0.09 * side * settle)
     chest(0.014 * breath + 0.04 * drive * sin(pulse), 0.16 * twist + 0.09 * roll, -0.1 * roll)
     head(-0.045 + 0.065 * drive * cos(2 * pulse - 1.22) - restLean - 0.14 * folding + 0.08 * seated * energy * bounce,
-      -0.12 * twist + (0.14 + 0.16 * seated) * sin(seconds * 0.71 + seed) + 0.31 * motion.turning,
+      -0.12 * twist + 0.14 * sin(seconds * 0.71 + seed) + 0.31 * motion.turning + 0.5 * glance,
       0.04 * shift + 0.05 * roll)
 
     for (const { sign, shoulder, arm, elbow, wrist } of sides) {
@@ -162,9 +170,10 @@ export function studentDance(root: Object3D, index: number) {
         sign * (-0.39 + drive * (open - 0.09 + 1.14 * raise) - 0.14 * seated))
       const curl = groove * 0.98 + step * 0.5 + rock * (0.63 - 0.26 * reach)
       const lap = seated * (0.36 + 0.29 * cos(seed + sign * 0.52))
+      const gesture = sign === side ? settle : 0
       elbow(0.22 - drive * (curl - 0.1 + 0.55 * raise + sign * 0.26 * sin(pulse - 1.1))
-        - 0.23 * walking - 0.07 * seated, -sign * (0.15 + drive * (0.4 + 0.17 * swing) + lap))
-      wrist(0.19 * drive * sin(pulse - 1.45) - 0.18 * seated, 0, sign * 0.21 * drive * cos(slow - 0.92))
+        - 0.23 * walking - 0.07 * seated - 0.51 * gesture, -sign * (0.15 + drive * (0.4 + 0.17 * swing) + lap))
+      wrist(0.19 * drive * sin(pulse - 1.45) - 0.18 * seated, sign * 0.24 * gesture, sign * 0.21 * drive * cos(slow - 0.92))
     }
   }
 }
