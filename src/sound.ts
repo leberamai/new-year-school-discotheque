@@ -1,4 +1,5 @@
 import { hall } from './layout'
+import { createDanceRhythm } from './rhythm'
 
 type ListenerPosition = { x: number, z: number }
 export type StereoLevels = [left: number, right: number]
@@ -69,6 +70,9 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
   let level = 0
   let recentBass = 0
   let beat = 0
+  const rhythm = createDanceRhythm()
+  audio.addEventListener('loadstart', rhythm.reset)
+  audio.addEventListener('seeking', rhythm.reset)
   return (deltaSeconds: number) => {
     updateSound?.()
     let bassPower = 0
@@ -83,6 +87,7 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
       bassPower = Math.max(bassPower, low)
     }
     const target = Math.min(1, 3 * Math.max(channels[0], channels[1]))
+    const transient = (target - level * 1.3) / (level + 0.08)
     const response = target > level ? 0.035 : 0.18
     level += (target - level) * (1 - Math.exp(-deltaSeconds / response))
     // Accent a rise above the recent bass, then fade even if the note continues.
@@ -90,6 +95,10 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
     const attack = (bass - 1.2 * recentBass - 0.005) / (0.035 + recentBass)
     recentBass += (bass - recentBass) * (1 - Math.exp(-deltaSeconds / 0.16))
     beat = Math.max(beat * Math.exp(-deltaSeconds / 0.15), Math.min(1, attack))
-    return { level, beat, channels }
+    // Use the unfiltered onset, not the fading lamp envelope. A sharp rise
+    // across the whole spectrum also works on Tracks with little bass.
+    const onset = Math.min(1, Math.max(0, attack, transient))
+    const dance = rhythm.update(deltaSeconds, audio.currentTime, onset, audio.paused ? 0 : level)
+    return { level, beat, channels, dance }
   }
 }

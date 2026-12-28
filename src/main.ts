@@ -34,7 +34,8 @@ updateLights(0, 0)
 updateTree(0, 0)
 resize()
 
-const updateMusic = setupMusic(document.querySelector('audio')!, camera.position)
+const audio = document.querySelector('audio')!
+const updateMusic = setupMusic(audio, camera.position)
 
 let walk: ReturnType<typeof setupWalk>
 const hallReady = Promise.all([ready, operatorReady]).then(([students]) => {
@@ -47,11 +48,11 @@ const { openMenu, updateMeters } = showMenu(hallReady, () => {
   renderer.render(scene, camera)
 })
 
-// Keep the room moving at rest. Follow camera input at full frame rate.
+// Keep dancers at display cadence even when the Player stands still.
 let lastFrame = 0
 let music = updateMusic(0)
 function animate(time: number) {
-  if (walk?.update(time, music) || time - lastFrame >= 50) {
+  if (walk?.update(time, music) || !audio.paused || time - lastFrame >= 50) {
     const deltaSeconds = Math.min(0.1, (time - lastFrame) / 1000)
     music = updateMusic(deltaSeconds)
     updateMeters(music.channels)
@@ -60,7 +61,7 @@ function animate(time: number) {
     updateSnow(time / 1000)
     updateTree(time / 1000, music.beat)
     updateOperator(time / 1000, music.beat)
-    updateStudents(time / 1000)
+    updateStudents(time / 1000, music.dance)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(animate)

@@ -4,6 +4,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { students, type Student } from './students'
 import { glow } from './surfaces'
 import { joint } from './joint'
+import { studentDance } from './dance'
+import type { DanceRhythm } from './rhythm'
 
 function prepare(root: Object3D) {
   // The exports include the barefoot origin and an optional scaled parent.
@@ -44,13 +46,13 @@ function prepare(root: Object3D) {
   root.position.y = 0.002 - sole * scale
 }
 
-function motion(root: Object3D, student: Student) {
+function motion(root: Object3D, student: Student, index: number) {
+  if (student.activity === 'dance') return studentDance(root, index)
   const bone = (name: string) => root.getObjectByName('mixamorig' + name)!
   const rotate = (name: string) => joint(root, 'mixamorig' + name)
   const hips = bone('Hips')
   const rest = hips.position.clone()
   const spine = rotate('Spine1')
-  const chest = rotate('Spine2')
   const head = rotate('Head')
   const sides = ['Left', 'Right'].map(side => ({
     sign: side === 'Left' ? 1 : -1,
@@ -95,39 +97,22 @@ function motion(root: Object3D, student: Student) {
     }
   }
 
-  if (student.activity === 'chat') {
-    bendLegs(0.04)
-    return (seconds: number) => {
-      const turn = Math.sin(seconds * 1.2)
-      spine(0.02, 0.07 * turn)
-      head(0.07 * Math.sin(3 * seconds), -0.1 * turn)
-      for (const { sign, arm, elbow } of sides) {
-        const gesture = Math.max(0, sign * turn)
-        arm(0.06 - 0.19 * gesture, 0, -sign * 0.51)
-        elbow(-0.17 - 0.88 * gesture, -sign * 0.32)
-      }
-    }
-  }
-
+  bendLegs(0.04)
   return (seconds: number) => {
-    const phase = seconds * Math.PI * 2
-    const sway = Math.sin(phase)
-    bendLegs(0.19 - 0.12 * Math.cos(2 * phase))
-    spine(0.035, 0.16 * sway, -0.12 * sway)
-    chest(0, 0.1 * Math.cos(phase))
-    head(0.055 * Math.sin(phase * 2) - 0.05, -0.13 * sway)
-    for (const { sign, arm, elbow, hand } of sides) {
-      const reach = sign * Math.sin(phase - 0.5)
-      arm(-0.32 - 0.25 * reach, -sign * 0.18, sign * (0.34 * reach - 0.17))
-      elbow(-0.6 - 0.45 * reach, -sign * 0.6)
-      hand(0.13)
+    const turn = Math.sin(seconds * 1.2)
+    spine(0.02, 0.07 * turn)
+    head(0.07 * Math.sin(3 * seconds), -0.1 * turn)
+    for (const { sign, arm, elbow } of sides) {
+      const gesture = Math.max(0, sign * turn)
+      arm(0.06 - 0.19 * gesture, 0, -sign * 0.51)
+      elbow(-0.17 - 0.88 * gesture, -sign * 0.32)
     }
   }
 }
 
 export function addStudents(scene: Object3D) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const animations: Array<(seconds: number) => void> = []
+  const animations: Array<(seconds: number, rhythm: DanceRhythm) => void> = []
   const shadow = new Mesh(new PlaneGeometry(1.25, 0.85).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ map: glow(), color: 0x080411, transparent: true, opacity: 0.78, depthWrite: false }))
   shadow.renderOrder = 2
@@ -136,12 +121,12 @@ export function addStudents(scene: Object3D) {
     const url = new URL(`./students/student_${id}.glb`, import.meta.url)
     const { scene: root } = await loader.loadAsync(url.href)
     prepare(root)
-    const animate = motion(root, student)
+    const animate = motion(root, student, i)
     root.position.x = x
     root.position.z = z
     root.rotation.y = yaw
-    const update = (seconds: number) => animate(seconds + i * 0.37)
-    update(0)
+    const update = (seconds: number, rhythm: DanceRhythm) => animate(seconds + i * 0.37, rhythm)
+    update(0, { beats: 0, energy: 0, accent: 0 })
     animations.push(update)
     if (activity !== 'sit') {
       const contact = shadow.clone()
@@ -157,8 +142,8 @@ export function addStudents(scene: Object3D) {
     place(student, i).catch(error => console.warn('Student unavailable', student.id, error))
   )).then(results => results.filter(student => student !== undefined))
 
-  function updateStudents(seconds: number) {
-    for (const animate of animations) animate(seconds)
+  function updateStudents(seconds: number, rhythm: DanceRhythm) {
+    for (const animate of animations) animate(seconds, rhythm)
   }
   return { ready, updateStudents }
 }

@@ -1,0 +1,138 @@
+import { Euler, MathUtils, Quaternion, type Object3D } from 'three'
+import { dancingLeg } from './footwork'
+import { joint } from './joint'
+import type { DanceRhythm } from './rhythm'
+
+const { sin, cos, PI } = Math
+const { smoothstep } = MathUtils
+
+// The three phrases use different footwork. Crossfade over two beats, with
+// staggered changes and a different favourite move for each Student.
+const sequence = [0, 1, 2, 0, 2, 1, 0, 1]
+function mixMoves(beat: number, index: number) {
+  const length = 8 + 4 * (index % 3)
+  const offset = beat + (index * 6) % length
+  const phrase = Math.floor(offset / length)
+  const blend = smoothstep(offset % length, 0, 2)
+  const previous = (sequence[phrase % sequence.length] + index) % 3
+  const next = (sequence[(phrase + 1) % sequence.length] + index) % 3
+  const weight = (move: number) => (previous === move ? 1 - blend : 0) + (next === move ? blend : 0)
+  return { groove: weight(0), step: weight(1), rock: weight(2) }
+}
+
+// Choose the next footprint at takeoff. A change in volume or dance style
+// should never drag a planted shoe across the floor.
+function steps(sign: number) {
+  let last = -1
+  let x = 0, z = 0, fromX = 0, fromZ = 0, height = 0
+  return (beat: number, drive: number, { groove, step, rock }: ReturnType<typeof mixMoves>) => {
+    const time = beat + (sign === 1 ? 0.8 : 2.8)
+    const count = Math.floor(time)
+    if (count !== last) {
+      last = count
+      fromX = x
+      fromZ = z
+      const phase = count % 4
+      // On the intervening beat, either bring the trailing foot in or
+      // bring the leading foot back. Keep the other foot planted.
+      const returning = rock > step ? 1 : 3
+      if (phase === 0 || phase === returning) {
+        x = drive * (0.035 * groove + step * (phase === 3 ? -0.115 : 0.09))
+        z = phase === 0 ? drive * rock * 0.19 : 0
+      }
+      height = Math.min(0.065, Math.hypot(x - fromX, z - fromZ) * 0.35)
+    }
+    const flight = Math.min(1, (time - count) / 0.78)
+    const t = smoothstep(flight, 0, 1)
+    return {
+      out: fromX + t * (x - fromX),
+      forward: fromZ + t * (z - fromZ),
+      lift: height * sin(PI * flight) ** 2,
+    }
+  }
+}
+
+export function studentDance(root: Object3D, index: number) {
+  const hips = root.getObjectByName('mixamorigHips')!
+  const neutral = hips.position.clone()
+  const rest = hips.quaternion.clone()
+  const angles = new Euler()
+  const pelvis = new Quaternion()
+  const rotate = (name: string) => joint(root, 'mixamorig' + name)
+  const spine = rotate('Spine1')
+  const chest = rotate('Spine2')
+  const head = rotate('Head')
+  const sides = ['Left', 'Right'].map(side => {
+    const sign = side === 'Left' ? 1 : -1
+    for (const finger of ['Index', 'Middle', 'Ring', 'Pinky']) {
+      const knuckle = rotate(side + 'Hand' + finger + '1')
+      const middle = rotate(side + 'Hand' + finger + '2')
+      knuckle(0, -sign * 0.26, -sign * 0.36)
+      middle(0, -sign * 0.38, -sign * 0.48)
+    }
+    return {
+      sign, leg: dancingLeg(hips, side, sign), footprint: steps(sign),
+      shoulder: rotate(side + 'Shoulder'), arm: rotate(side + 'Arm'),
+      elbow: rotate(side + 'ForeArm'), wrist: rotate(side + 'Hand'),
+    }
+  })
+
+  const seed = 2.4 * index
+  const lead = index % 4
+  const delay = 0.04 + 0.07 * sin(seed)
+  const range = 0.86 + 0.14 * cos(seed)
+  const halfTime = index === 3 || index === 8
+
+  return (seconds: number, { beats, energy, accent }: DanceRhythm) => {
+    const beat = beats * (halfTime ? 0.5 : 1) + lead + 4 - delay
+    const moves = mixMoves(beat, index)
+    const { groove, step, rock } = moves
+    const slow = PI * beat / 2
+    const pulse = PI * beat
+    const breath = sin(1.63 * seconds + seed)
+    const drive = range * energy * (1.55 - 0.55 * energy) * (0.9 + 0.1 * sin(0.53 * beat + seed))
+    const bounce = 0.5 + 0.5 * cos(2 * pulse - 0.52)
+    const weight = groove * cos(pulse - 0.32) + step * sin(slow + 0.2) - rock * cos(slow - 0.2)
+    const twist = drive * (groove * sin(pulse - 0.6) + step * cos(slow) + rock * cos(slow + 0.25))
+    const shift = drive * weight
+    const dip = drive * (0.015 + 0.045 * bounce + 0.012 * accent)
+    const lean = drive * (rock * 0.057 * cos(pulse - 0.45) - 0.022 * bounce)
+
+    hips.position.copy(neutral)
+    hips.position.x += (0.074 + 0.065 * step) * shift + 0.011 * breath
+    hips.position.z += lean + 0.037 * rock * drive
+    pelvis.setFromEuler(angles.set(0.025 * drive, -0.16 * twist, 0.067 * shift))
+    hips.quaternion.copy(pelvis).multiply(rest)
+    let drop = 0.012 + dip + 0.002 * breath
+    for (const { sign, leg, footprint } of sides) {
+      const { out, forward, lift } = footprint(beat, drive, moves)
+      const heel = groove * Math.max(0, -weight * sign) ** 2
+      const limit = leg.plant(pelvis, out, forward, lift, drive * 0.18 * heel)
+      drop = Math.max(drop, -limit)
+    }
+    hips.position.y -= drop
+    for (const { leg } of sides) leg.solve(pelvis, drop)
+
+    // Let the ribs follow the hips and the head settle a little later.
+    const roll = drive * sin(pulse - 0.68)
+    spine(0.045 + dip * 1.15 + lean, 0.26 * twist, -0.18 * shift + 0.05 * roll)
+    chest(0.014 * breath + 0.04 * drive * sin(pulse), 0.16 * twist + 0.09 * roll, -0.1 * roll)
+    head(-0.045 + 0.065 * drive * cos(2 * pulse - 1.22),
+      -0.12 * twist + 0.14 * sin(seconds * 0.71 + seed), 0.04 * shift + 0.05 * roll)
+
+    for (const { sign, shoulder, arm, elbow, wrist } of sides) {
+      const swing = sign * sin(pulse - 0.86)
+      const reach = sign * cos(slow - 0.37)
+      const raise = smoothstep(sign * sin(beat * (0.34 + 0.06 * cos(seed)) + seed), 0.5, 0.99)
+      const open = step * (0.42 + 0.38 * reach) + groove * (0.21 + 0.17 * swing) + rock * 0.14
+      const pump = rock * (0.2 - 0.58 * reach) + groove * (0.12 + 0.34 * swing) + step * 0.24 * swing
+      shoulder(0, -sign * 0.14 * twist, sign * drive * (0.12 * swing + 0.25 * raise))
+      arm(0.09 - drive * (0.02 + pump + 0.79 * raise), -sign * 0.18 * drive,
+        sign * (-0.39 + drive * (open - 0.09 + 1.14 * raise)))
+      const curl = groove * 0.98 + step * 0.5 + rock * (0.63 - 0.26 * reach)
+      elbow(0.22 - drive * (curl - 0.1 + 0.55 * raise + sign * 0.26 * sin(pulse - 1.1)),
+        -sign * (0.15 + drive * (0.4 + 0.17 * swing)))
+      wrist(0.19 * drive * sin(pulse - 1.45), 0, sign * 0.21 * drive * cos(slow - 0.92))
+    }
+  }
+}
