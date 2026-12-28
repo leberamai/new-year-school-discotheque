@@ -92,10 +92,9 @@ export function studentDance(root: Object3D, index: number) {
   const seed = 2.4 * index
   const lead = index % 4
   const delay = 0.04 + 0.07 * sin(seed)
-  const range = 0.86 + 0.14 * cos(seed)
-  const halfTime = index === 3 || index === 8
+  const range = 0.92 + 0.08 * cos(seed)
 
-  return (seconds: number, { beats, energy, accent }: DanceRhythm,
+  return (seconds: number, { beats, energy, accent, pace = 0 }: DanceRhythm,
     motion: Pick<Student, keyof typeof standing> = standing) => {
     const { dancing, walking, stride, seated } = motion
     const gait = 2 * PI * stride
@@ -112,28 +111,29 @@ export function studentDance(root: Object3D, index: number) {
     const glance = seated * side * smoothstep(phase, 0, 0.65) * (1 - smoothstep(phase, 1.8, 2.55))
     const settle = seated * smoothstep(phase, 0.3, 1.3) * (1 - smoothstep(phase, 2.6, 3.85))
     const restLean = seated * (0.02 + 0.05 * cos(seed)) + 0.17 * settle
-    const beat = beats * (halfTime ? 0.5 : 1) + lead + 4 - delay
+    const beat = beats + lead + 4 - delay
     const moves = mixMoves(beat, index)
     const { groove, step, rock } = moves
     const slow = PI * beat / 2
     const pulse = PI * beat
     const breath = sin(1.63 * seconds + seed)
     const drive = dancing * range * energy * (1.55 - 0.55 * energy) * (0.9 + 0.1 * sin(0.53 * beat + seed))
+    const intensity = drive * pace
     const bounce = 0.5 + 0.5 * cos(2 * pulse - 0.52)
     const weight = groove * cos(pulse - 0.32) + step * sin(slow + 0.2) - rock * cos(slow - 0.2)
     const twist = drive * (groove * sin(pulse - 0.6) + step * cos(slow) + rock * cos(slow + 0.25))
     const shift = drive * weight
-    const dip = drive * (0.015 + 0.045 * bounce + 0.012 * accent)
+    const dip = drive * (0.014 + (0.053 + 0.038 * pace) * bounce + 0.02 * accent)
     const lean = drive * (rock * 0.057 * cos(pulse - 0.45) - 0.022 * bounce)
 
     hips.position.copy(neutral)
-    hips.position.x += (0.074 + 0.065 * step) * shift + 0.011 * breath + 0.034 * sway
+    hips.position.x += (0.083 + 0.067 * step + 0.02 * pace) * shift + 0.011 * breath + 0.034 * sway
     hips.position.z += lean + 0.037 * rock * drive
-    pelvis.setFromEuler(angles.set(0.025 * drive, -0.16 * twist - 0.1 * walking * cos(gait), 0.067 * shift))
+    pelvis.setFromEuler(angles.set(0.025 * drive, -(0.17 + 0.07 * pace) * twist - 0.1 * walking * cos(gait), 0.067 * shift))
     hips.quaternion.copy(pelvis).multiply(rest)
     let drop = MathUtils.lerp(0.012 + dip + 0.002 * breath + 0.041 * rise, seatedDrop, seated)
     for (const { sign, leg, footprint } of sides) {
-      const { out, forward, lift } = footprint(beat, drive, moves)
+      const { out, forward, lift } = footprint(beat, drive * (1 + 0.16 * pace), moves)
       const heel = groove * Math.max(0, -weight * sign) ** 2
       const foot = walkStep((stride + (sign === 1 ? 0 : 0.5)) % 1)
       // Step around the supporting foot during a turn, even at the chair.
@@ -142,7 +142,7 @@ export function studentDance(root: Object3D, index: number) {
       const strideZ = foot.forward * walking - 0.065 * swivel * cos(pivot)
       const limit = leg.plant(pelvis, out * dancing - 0.05 * walking,
         forward * dancing + (strideZ + seatReach) / scale,
-        Math.max(lift * dancing + foot.lift * walking, pivotLift), drive * 0.18 * heel)
+        Math.max(lift * dancing + foot.lift * walking, pivotLift), drive * (0.18 + 0.08 * pace) * heel)
       drop = Math.max(drop, -limit)
     }
     hips.position.y -= drop
@@ -151,27 +151,27 @@ export function studentDance(root: Object3D, index: number) {
     // Let the ribs follow the hips and the head settle a little later.
     const roll = drive * sin(pulse - 0.68)
     spine(0.045 + dip * 1.15 + lean + 0.39 * folding + restLean,
-      0.26 * twist + 0.19 * walking * cos(gait) + 0.11 * swivel + 0.12 * side * settle,
+      (0.28 + 0.11 * pace) * twist + 0.19 * walking * cos(gait) + 0.11 * swivel + 0.12 * side * settle,
       -0.18 * shift + 0.05 * roll - 0.09 * side * settle)
-    chest(0.014 * breath + 0.04 * drive * sin(pulse), 0.16 * twist + 0.09 * roll, -0.1 * roll)
-    head(-0.045 + 0.065 * drive * cos(2 * pulse - 1.22) - restLean - 0.14 * folding + 0.08 * seated * energy * bounce,
+    chest(0.014 * breath + 0.04 * drive * sin(pulse), 0.18 * twist + (0.1 + 0.08 * pace) * roll, -0.1 * roll)
+    head(-0.045 + (0.075 * drive + 0.04 * intensity) * cos(2 * pulse - 1.22) - restLean - 0.14 * folding + 0.08 * seated * energy * bounce,
       -0.12 * twist + 0.14 * sin(seconds * 0.71 + seed) + 0.31 * motion.turning + 0.5 * glance,
       0.04 * shift + 0.05 * roll)
 
     for (const { sign, shoulder, arm, elbow, wrist } of sides) {
       const swing = sign * sin(pulse - 0.86)
       const reach = sign * cos(slow - 0.37)
-      const raise = smoothstep(sign * sin(beat * (0.34 + 0.06 * cos(seed)) + seed), 0.5, 0.99)
+      const raise = smoothstep(sign * sin(beat * (0.34 + 0.06 * cos(seed)) + seed), 0.48 - 0.22 * pace, 0.95)
       const open = step * (0.42 + 0.38 * reach) + groove * (0.21 + 0.17 * swing) + rock * 0.14
       const pump = rock * (0.2 - 0.58 * reach) + groove * (0.12 + 0.34 * swing) + step * 0.24 * swing
-      shoulder(0, -sign * 0.14 * twist, sign * drive * (0.12 * swing + 0.25 * raise))
-      arm(0.09 - drive * (0.02 + pump + 0.79 * raise) + sign * 0.36 * walking * cos(gait)
+      shoulder(0, -sign * 0.14 * twist, sign * drive * ((0.14 + 0.1 * pace) * swing + 0.25 * raise))
+      arm(0.09 - drive * (0.06 + pump + 0.84 * raise + 0.24 * pace * swing) + sign * 0.36 * walking * cos(gait)
         - 0.27 * seated - 0.35 * folding, -sign * 0.18 * drive,
-        sign * (-0.39 + drive * (open - 0.09 + 1.14 * raise) - 0.14 * seated))
+        sign * (-0.39 + drive * (open - 0.06 + 1.18 * raise + 0.17 * pace) - 0.14 * seated))
       const curl = groove * 0.98 + step * 0.5 + rock * (0.63 - 0.26 * reach)
       const lap = seated * (0.36 + 0.29 * cos(seed + sign * 0.52))
       const gesture = sign === side ? settle : 0
-      elbow(0.22 - drive * (curl - 0.1 + 0.55 * raise + sign * 0.26 * sin(pulse - 1.1))
+      elbow(0.22 - drive * (curl - 0.1 + 0.55 * raise + sign * (0.28 + 0.15 * pace) * sin(pulse - 1.1))
         - 0.23 * walking - 0.07 * seated - 0.51 * gesture, -sign * (0.15 + drive * (0.4 + 0.17 * swing) + lap))
       wrist(0.19 * drive * sin(pulse - 1.45) - 0.18 * seated, sign * 0.24 * gesture, sign * 0.21 * drive * cos(slow - 0.92))
     }

@@ -9,7 +9,7 @@ const quickSpeed = 3.6
 const acceleration = 12 // m/s²
 const sensitivity = 0.003
 
-export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: () => void, students: Student[]) {
+export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: (dj: boolean) => void, students: Student[]) {
   const roundObstacles = () => [{ x: 0, z: 0, radius: hall.treeRadius }, ...students.map(footprint)]
   function availableChair() {
     const occupied = new Set(students.flatMap(s => s.seat ? [s.seat] : []))
@@ -39,6 +39,11 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   let seatedYaw = 0
   let transition: ((seconds: number) => boolean) | undefined
   const hint = document.querySelector<HTMLElement>('#chair-hint')!
+  const djHint = document.querySelector<HTMLElement>('#dj-hint')!
+  function nearOperator() {
+    const { x, z } = camera.position
+    return Math.hypot(x - hall.operatorSeat.x, z - hall.operatorSeat.z) <= 1.85
+  }
   const danceHint = document.querySelector<HTMLElement>('#dance-hint')!
   let danceStarted = 0
   let recheckChair = false
@@ -49,6 +54,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     // A backrest can come back into view as the dance settles. Opening the menu cancels this check.
     recheckChair = standing && danceBlend > 0
     hint.hidden = !standing || !availableChair()
+    djHint.hidden = !standing || !hint.hidden || !nearOperator()
   }
 
   window.addEventListener('keydown', event => {
@@ -73,6 +79,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       seat = undefined
     } else if (event.code === 'KeyE' && !event.repeat && !transition) {
       seat = availableChair()
+      if (!seat && nearOperator()) return pause(true)
       if (seat) {
         stopWalking()
         bob = 0
@@ -93,14 +100,14 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     velocity.set(0, 0, 0)
   }
   window.addEventListener('blur', stopWalking)
-  function pause() {
+  function pause(dj = false) {
     if (!active) return
     active = false
     danceHint.hidden = true
     updateHint()
     stopWalking()
     if (document.pointerLockElement === canvas) document.exitPointerLock()
-    onMenu()
+    onMenu(dj)
   }
   // Some browsers consume Escape themselves while the pointer is locked.
   document.addEventListener('pointerlockchange', () => {
@@ -220,6 +227,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     active = true
     turned = false
     lastTime = performance.now()
+    if (nearOperator()) updateHint()
     void lockPointer()
   }
   return {

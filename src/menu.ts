@@ -20,7 +20,14 @@ function probeDuration(file: File): Promise<number | undefined> {
   })
 }
 
-type Track = { file: File, row: HTMLLIElement, status: HTMLElement, ready: boolean, duration?: number }
+type Track = {
+  file: File
+  row: HTMLLIElement
+  start: HTMLButtonElement
+  status: HTMLElement
+  ready: boolean
+  duration?: number
+}
 
 function digits(value: number) {
   return String(value).padStart(2, '0')
@@ -33,6 +40,7 @@ function clock(seconds: number) {
 
 function setStatus(track: Track, status: 'Готов' | 'Не поддерживается' | 'Ошибка воспроизведения') {
   track.ready = status === 'Готов'
+  track.start.disabled = !track.ready
   track.status.classList.toggle('error', !track.ready)
   track.status.textContent = status
 }
@@ -64,8 +72,12 @@ function setupVolume(menu: HTMLElement, audio: HTMLAudioElement) {
   }
 }
 
-export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
+export function showMenu(onEnter: () => void) {
   const menu = document.querySelector('main')!
+  const player = menu.querySelector<HTMLElement>('.music-player')!
+  const play = menu.querySelector<HTMLButtonElement>('#play')!
+  const welcome = document.querySelector<HTMLElement>('#welcome')!
+  welcome.onanimationend = () => { welcome.hidden = true }
   const input = menu.querySelector<HTMLInputElement>('input[type=file]')!
   const choose = menu.querySelector<HTMLButtonElement>('#choose')!
   const remember = menu.querySelector<HTMLInputElement>('#remember')!
@@ -134,16 +146,15 @@ export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
     }
   }
 
-  let loading = true
-  enter.textContent = 'Загрузка зала…'
-  hallReady.then(() => {
-    loading = false
-    enter.textContent = 'Войти в зал'
-    updateControls()
-  })
+  function ready() {
+    menu.classList.remove('loading')
+    menu.querySelector('#loading')!.remove()
+    menu.querySelector('footer')!.hidden = enter.hidden = false
+  }
 
   function updateControls() {
-    enter.disabled = loading || list.inert || !tracks.some(track => track.ready)
+    play.hidden = player.hidden || !!current
+    play.disabled = list.inert || !tracks.some(track => track.ready)
     previous.disabled = next.disabled = list.inert || !current
   }
 
@@ -186,7 +197,6 @@ export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
     playlistChanged()
   }
 
-  menu.hidden = false
   updateTrackDisplay()
   audio.ontimeupdate = () => {
     timer.textContent = clock(audio.currentTime)
@@ -214,7 +224,7 @@ export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
     try {
       const files = await loadPlaylist()
       remember.checked = files !== undefined
-      if (files) void addTracks(files)
+      if (files) await addTracks(files)
     } catch {
       storageStatus.classList.add('error')
       storageStatus.textContent = 'Хранилище недоступно. Выберите музыку для этого сеанса.'
@@ -222,17 +232,26 @@ export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
       choose.disabled = remember.disabled = false
     }
   }
-  void restore()
+  const playlistReady = restore()
 
   async function addTracks(files: File[]) {
     const added = files.map<Track>(file => {
       const row = document.createElement('li')
+      const start = document.createElement('button')
+      start.className = 'track'
+      start.disabled = true
+      start.ariaLabel = start.title = 'Воспроизвести ' + file.name
       const name = document.createElement('span')
-      name.textContent = name.title = file.name
+      name.textContent = file.name
       const status = document.createElement('small')
       status.textContent = 'Проверка…'
-      row.append(name, status)
-      const track = { file, row, status, ready: false }
+      start.append(name, status)
+      row.append(start)
+      const track = { file, row, start, status, ready: false }
+      start.onclick = () => {
+        message.textContent = ''
+        void playFrom(tracks.indexOf(track))
+      }
       function action(className: string, label: string, run: () => void) {
         const button = document.createElement('button')
         button.className = className
@@ -268,6 +287,7 @@ export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
     current = track
     timer.textContent = '00:00'
     updateTrackDisplay()
+    updateControls()
     if (track) {
       track.row.setAttribute('aria-current', 'true')
       track.status.textContent = 'Играет'
@@ -310,47 +330,63 @@ export function showMenu(hallReady: Promise<void>, onEnter: () => void) {
     if (audio.src) URL.revokeObjectURL(audio.src)
     audio.removeAttribute('src')
     audio.load()
-    updateControls()
     return false
   }
 
   window.addEventListener('keydown', event => {
-    if (!menu.hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+    if (menu.hidden || player.hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.code === 'Escape') {
+      event.stopImmediatePropagation()
+      return resume()
+    }
+    if (!current || event.target === menu.querySelector('#volume')) return
     if (event.code === 'ArrowLeft') void skip(-1)
     if (event.code === 'ArrowRight') void skip(1)
   })
 
-  enter.onclick = async () => {
-    message.textContent = ''
-    if (!current) {
-      list.inert = enter.disabled = choose.disabled = true
-      const started = await playFrom(0)
-      list.inert = choose.disabled = false
-      updateControls()
-      if (!started) {
-        message.textContent = 'Не удалось включить музыку. Попробуйте ещё раз.'
-        return
-      }
-    }
+  function resume() {
     menu.hidden = true
+    player.hidden = play.hidden = true
+    message.textContent = ''
     onEnter()
   }
 
-  function openMenu() {
-    menu.classList.add('settings')
-    menu.querySelector('h1')!.textContent = 'Настройки'
+  let firstVisit = true
+  enter.onclick = () => {
+    welcome.hidden = !firstVisit
+    firstVisit = false
+    resume()
+  }
+
+  play.onclick = async () => {
+    message.textContent = ''
+    list.inert = play.disabled = choose.disabled = true
+    const started = await playFrom(0)
+    list.inert = choose.disabled = false
+    updateControls()
+    if (player.hidden) return
+    if (started) resume()
+    else message.textContent = 'Не удалось включить музыку. Попробуйте ещё раз.'
+  }
+
+  function openMenu(dj = false) {
+    welcome.hidden = true
+    menu.classList.toggle('dj', dj)
+    player.hidden = !dj
+    updateControls()
     enter.textContent = 'Вернуться в зал'
     menu.hidden = false
-    enter.focus()
+    if (dj && !choose.disabled) choose.focus()
+    else enter.focus()
   }
 
   function updateMeters(channels: StereoLevels) {
-    if (menu.hidden) return
+    if (player.hidden) return
     meters.forEach((meter, i) => {
       // Compress the RMS range so quieter passages are visible too.
       meter.value = current ? Math.sqrt(channels[i]) : 0
     })
   }
 
-  return { openMenu, updateMeters }
+  return { ready, playlistReady, openMenu, updateMeters }
 }

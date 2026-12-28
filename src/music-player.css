@@ -164,7 +164,7 @@ ol:empty, ol:not(:empty) + p { display: none; }
 ol {
   padding: 3px;
   margin: 0;
-  max-height: clamp(96px, 100vh - 615px, 288px);
+  max-height: clamp(96px, 100vh - 480px, 288px);
   overflow: auto;
   scrollbar-color: #7282a0 #151b27;
 }
@@ -175,12 +175,29 @@ li {
   padding: 3px;
   counter-increment: track;
 }
-li::before { content: counter(track, decimal-leading-zero) "."; color: #89b79c; font: 14px Consolas, monospace; }
+.music-player .track {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 26px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 3px;
+  color: inherit;
+  font: inherit;
+  text-shadow: none;
+  border: none;
+  box-shadow: none;
+  background: none;
+}
+.track::before { content: counter(track, decimal-leading-zero) "."; color: #89b79c; font: 14px Consolas, monospace; }
+.track:enabled span::before { content: "▶"; margin-right: 6px; color: #ffdc85; font-size: 11px; }
+.music-player .track:enabled:is(:hover, :focus-visible) { background: #81baff24; color: white; }
+.music-player .track:disabled { opacity: 1; color: #94afae; }
 li small { margin: 0 5px 0 auto; color: #94afae; font-size: 12px; flex: none; }
 li[aria-current] { background: #21469a; color: #fff; }
-li[aria-current] small, li[aria-current]::before { color: #ffdc85; }
-li[aria-current] small::before { content: "▶ "; }
-.music-player li button { flex: none; width: 26px; height: 26px; padding: 0; font-size: 17px; }
+li[aria-current] small, li[aria-current] .track::before { color: #ffdc85; }
+.music-player li button:not(.track) { flex: none; width: 26px; height: 26px; padding: 0; font-size: 17px; }
 .up::before { content: "↑"; }
 .down::before { content: "↓"; }
 .remove::before { content: "×"; color: #781d1d; }

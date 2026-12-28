@@ -18,37 +18,33 @@ export type Student = {
   dancing: number
 }
 
-function dancing(id: StudentId, x: number, z: number, yaw: number): Student {
-  return { id, x, z, yaw, activity: 'dance', seated: 0, walking: 0, stride: 0, dancing: 1, pivot: 0, turning: 0 }
-}
-
 function sitting(id: StudentId, seat: Seat): Student {
   const yaw = seat.yaw + Math.PI
   return {
-    ...dancing(id, seat.x + 0.015 * Math.sin(yaw), seat.z, yaw),
-    activity: 'sit', seat, seated: 1, dancing: 0,
+    id, x: seat.x + 0.015 * Math.sin(yaw), z: seat.z, yaw,
+    activity: 'sit', seat, seated: 1, dancing: 0, walking: 0, stride: 0, pivot: 0, turning: 0,
   }
 }
 
-// Starting positions only. Each visit has its own moving Students.
+// Leave gaps at both walls for the Player. The order also staggers departures.
 const [windows, doors] = hall.chairs.rows
 export const students = [
-  dancing('01_woman', -1.55, -4.4, 2.65),
-  dancing('04_man', -1.12, -6.2, -0.48),
-  dancing('17_woman', 1.3, -5.95, 0.62),
-  dancing('10_man', 2.85, -5.2, -1.41),
-  dancing('06_woman', 1.46, -4.08, 2.96),
-  dancing('14_man', -1.72, 1.85, 0.42),
-  dancing('07_woman', -1.35, 3.65, 2.86),
-  dancing('11_man', 1.23, 2.87, -0.84),
-  dancing('16_woman', 1.84, 4.86, -2.37),
-  dancing('05_man', -0.41, 5.45, 2.38),
-  dancing('13_man', -4.06, -5.86, 0.61),
-  dancing('19_woman', -3.54, -4.53, 3.56),
-  dancing('20_woman', 3.92, -1.22, -0.28),
-  dancing('08_man', 4.08, 0.14, -2.82),
-  dancing('02_woman', -4.11, 1.6, 0.32),
-  dancing('09_man', -3.8, 3.13, 3.42),
+  sitting('01_woman', windows[1]),
+  sitting('04_man', windows[5]),
+  sitting('17_woman', doors[1]),
+  sitting('10_man', doors[8]),
+  sitting('06_woman', windows[10]),
+  sitting('14_man', windows[13]),
+  sitting('07_woman', doors[9]),
+  sitting('11_man', windows[16]),
+  sitting('16_woman', doors[11]),
+  sitting('05_man', windows[8]),
+  sitting('13_man', windows[0]),
+  sitting('19_woman', windows[4]),
+  sitting('20_woman', doors[0]),
+  sitting('08_man', doors[5]),
+  sitting('02_woman', windows[9]),
+  sitting('09_man', windows[12]),
   sitting('03_man', windows[7]),
   sitting('18_woman', windows[14]),
   sitting('15_woman', doors[6]),

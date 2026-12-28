@@ -47,7 +47,7 @@ function prepare(root: Object3D) {
   root.position.y = 0.002 - sole * scale
 }
 
-export function addStudents(scene: Object3D) {
+export function addStudents(scene: Object3D, onLoaded: () => void) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   let advance: ReturnType<typeof studentLife> | undefined
   const animations: Array<(seconds: number, rhythm: DanceRhythm) => void> = []
@@ -70,16 +70,14 @@ export function addStudents(scene: Object3D) {
       contact.rotation.y = yaw
       animate(seconds + i * 0.37, rhythm, student)
     }
-    update(0, { beats: 0, energy: 0, accent: 0 })
+    update(0, { beats: 0, energy: 0, accent: 0, pace: 0 })
     animations.push(update)
     scene.add(contact, root)
+    onLoaded()
     return student
   }
 
-  const ready = Promise.all(students.map((student, i) =>
-    place({ ...student }, i).catch(error => console.warn('Student unavailable', student.id, error))
-  )).then(results => {
-    const present = results.filter(student => student !== undefined)
+  const ready = Promise.all(students.map((student, i) => place({ ...student }, i))).then(present => {
     advance = studentLife(present)
     return present
   })

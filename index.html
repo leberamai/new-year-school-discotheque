@@ -11,7 +11,9 @@
     <canvas aria-label="Актовый зал"></canvas>
     <div id="chair-hint" class="hall-hint" role="status" hidden><kbd>E</kbd> Сесть</div>
     <div id="dance-hint" class="hall-hint" role="status" hidden>Чтобы прекратить танец, нажмите <kbd>Q</kbd> ещё раз</div>
-    <main hidden>
+    <div id="dj-hint" class="hall-hint" role="status" hidden><kbd>E</kbd> Обратиться к диджею</div>
+    <div id="welcome" role="status" hidden>Для включения музыки обратитесь к диджею</div>
+    <main class="loading">
       <section aria-labelledby="title">
         <header>
           <div class="snowflakes" aria-hidden="true">
@@ -27,7 +29,11 @@
           </div>
           <h1 id="title">Новогодняя <span>школьная дискотека</span></h1>
         </header>
-        <section class="music-player" aria-label="Проигрыватель">
+        <div id="loading" role="status">
+          <progress aria-label="Загрузка зала"></progress>
+          <div>Загрузка зала…</div>
+        </div>
+        <section hidden class="music-player" aria-label="Проигрыватель">
           <input type="file" accept="audio/*" multiple hidden>
           <div class="strip">Проигрыватель</div>
           <div class="display">
@@ -76,11 +82,12 @@
           </div>
         </section>
         <div role="alert" class="error"></div>
-        <button id="enter" disabled>Войти в зал</button>
-        <footer aria-label="Управление">
+        <button id="play" class="primary" hidden disabled>Включить музыку</button>
+        <button id="enter" class="primary" hidden>Начать</button>
+        <footer hidden aria-label="Управление">
           <kbd>WASD</kbd> Ходьба <kbd>Shift</kbd> Быстрый шаг
-          <kbd>Мышь</kbd> Обзор <kbd>E</kbd> Сесть или встать
-          <kbd>Q</kbd> Танец <kbd>← →</kbd> Смена трека
+          <kbd>Мышь</kbd> Обзор <kbd>E</kbd> Стул или диджей
+          <kbd>Q</kbd> Танец
           <kbd>Esc</kbd> Меню
         </footer>
       </section>

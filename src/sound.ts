@@ -10,7 +10,7 @@ function ambienceUnavailable(error: unknown) {
 }
 
 function connectHallSound(context: AudioContext, source: MediaElementAudioSourceNode, listener: ListenerPosition,
-  ambience: Promise<ArrayBuffer | undefined>) {
+  ambience: AudioBuffer | undefined) {
   const { speakers, halfLength } = hall
   function volume() {
     const distance = Math.hypot(Math.abs(listener.x) - speakers.x, listener.z - speakers.z)
@@ -44,14 +44,13 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
   const crowd = context.createGain()
   crowd.gain.value = 0
   crowd.connect(output)
-  void ambience.then(async bytes => {
-    if (!bytes) return
+  if (ambience) {
     const voices = context.createBufferSource()
-    voices.buffer = await context.decodeAudioData(bytes)
+    voices.buffer = ambience
     voices.loop = true
     voices.connect(crowd)
     voices.start()
-  }).catch(ambienceUnavailable)
+  }
 
   const audio = source.mediaElement
   function mixCrowd(level: number) {
@@ -78,9 +77,10 @@ function connectHallSound(context: AudioContext, source: MediaElementAudioSource
   }
 }
 
-export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) {
-  const ambience = fetch(new URL('./crowd.mp3', import.meta.url))
+export async function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) {
+  const ambience = await fetch(new URL('./crowd.mp3', import.meta.url))
     .then(response => response.arrayBuffer())
+    .then(bytes => new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytes))
     .catch(ambienceUnavailable)
   let updateSound: ((level: number) => void) | undefined
   const meters: AnalyserNode[] = []
@@ -138,7 +138,10 @@ export function setupMusic(audio: HTMLAudioElement, listener: ListenerPosition) 
     // Use the unfiltered onset, not the fading lamp envelope. A sharp rise
     // across the whole spectrum also works on Tracks with little bass.
     const onset = Math.min(1, Math.max(0, attack, transient))
-    const dance = rhythm.update(deltaSeconds, audio.currentTime, onset, audio.paused ? 0 : level)
+    // MediaElementAudioSource includes the volume slider. A quieter listening
+    // level should not turn a fast Track into a slow shuffle.
+    const danceLevel = audio.paused || !audio.volume ? 0 : Math.min(1, level / audio.volume)
+    const dance = rhythm.update(deltaSeconds, audio.currentTime, onset, danceLevel)
     return { level, beat, channels, dance }
   }
 }

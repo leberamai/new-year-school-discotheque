@@ -91,7 +91,7 @@ export function addMusicOperator(scene: Object3D) {
     scene.add(model.scene)
     operator = model
     return model
-  }).catch(error => console.warn('Music Operator unavailable', error))
+  })
 
   function updateOperator(seconds: number, beat: number) {
     operator?.animate(seconds, beat)

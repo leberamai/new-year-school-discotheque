@@ -1,4 +1,4 @@
-export type DanceRhythm = { beats: number, energy: number, accent: number }
+export type DanceRhythm = { beats: number, energy: number, accent: number, pace: number }
 
 // Compare intervals between nearby attacks. A missed kick or an extra snare
 // shouldn't move the whole Dance Floor onto a different tempo.
@@ -70,9 +70,12 @@ export function createDanceRhythm() {
     beats += dt * (rate + adjustment)
     correction -= dt * adjustment
     accent += (attack - accent) * ease(attack > accent ? 0.07 : 0.23)
-    const strength = Math.min(1, level * 1.25 + 0.34 * accent)
+    // Use the smoothed beat rate for movement size as well as timing.
+    // Lift quieter recordings without making silence drive the dancers.
+    const pace = Math.max(0, Math.min(1, (rate * 60 - 90) / 45))
+    const strength = Math.min(1, Math.pow(level, 0.78) * (1.25 + 0.65 * pace) + 0.4 * accent)
     energy += (strength - energy) * ease(strength > energy ? 0.32 : 0.72)
-    return { beats, energy, accent }
+    return { beats, energy, accent, pace }
   }
   return { reset, update }
 }

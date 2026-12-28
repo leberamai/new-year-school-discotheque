@@ -59,7 +59,7 @@ export function studentLife(students: Student[], random = Math.random) {
   const people = students.map((s, i) => ({
     s, speed: between(0.94, 1.32), path: [] as Point[], waiting: 0,
     restIn: 8 + (i * 29 + 5) % 69 + between(0, 4),
-    moveIn: s.seat ? 3 + (i % 4) * 5 + between(0, 1) : 2 + (i * 7 + 15) % 22 + between(0, 2),
+    firstDance: true, moveIn: i * 0.31 + between(0.05, 0.35),
     sitting: s.seated, lookIn: between(0.4, 4), yaw: s.yaw,
   }))
   type Person = typeof people[number]
@@ -73,7 +73,9 @@ export function studentLife(students: Student[], random = Math.random) {
     for (const other of people) {
       if (other === person) continue
       const body = footprint(other.s)
-      blocks.push({ ...body, radius: body.radius + 0.42 })
+      // Neighbouring chairs are 61 cm apart. Leave space to rise beside
+      // seated knees, then use the wider clearance around moving people.
+      blocks.push({ ...body, radius: body.radius + (other.s.seated === 1 ? 0.36 : 0.42) })
       // Keep the aisle in front clear while a Student rises from a chair.
       if (other.s.seated && other.path.length) blocks.push({ ...approach(other.s.seat!), radius: 0.78 })
     }
@@ -102,15 +104,21 @@ export function studentLife(students: Student[], random = Math.random) {
     }
     // Join a loose group, leaving room for the neighbours' arms. On a break
     // from dancing, the next group can be several metres from the old one.
-    for (let i = 0; i < 36; i++) {
-      const yaw = between(0, 2 * PI)
-      const length = s.seat ? between(2.1, 5.6) : between(0.95, 2.35)
-      const target = { x: from.x + length * sin(yaw), z: from.z + length * cos(yaw) }
+    for (let i = 0; i < (person.firstDance ? 60 : 36); i++) {
+      let target: Point
+      if (person.firstDance) {
+        // Start on the same side of the tree, even before a group has formed.
+        target = { x: Math.sign(from.x) * between(0.1, 3.85), z: from.z + between(-4.5, 4.5) }
+      } else {
+        const yaw = between(0, 2 * PI)
+        const length = s.seat ? between(2.1, 5.6) : between(0.95, 2.35)
+        target = { x: from.x + length * sin(yaw), z: from.z + length * cos(yaw) }
+      }
       if (abs(target.x) > 3.85 || abs(target.z) > 6.25 || hypot(target.x, target.z) < 2.25) continue
       if (distance(target, player) < 1.15) continue
       const neighbours = people.filter(p => p !== person).map(p => distance(target, p.path.at(-1) ?? p.s))
       const nearest = Math.min(...neighbours)
-      if (nearest < 1.55 || nearest > 3.1) continue
+      if (person.firstDance ? nearest < 1.25 : nearest < 1.55 || nearest > 3.1) continue
       const path = route(from, target, blocks)
       if (!path) continue
       person.path = path
@@ -193,7 +201,7 @@ export function studentLife(students: Student[], random = Math.random) {
           }
           turn(s, person.yaw, dt, 0.73)
         }
-        if (moving < 3 && (person.moveIn <= 0 || (s.activity === 'dance' && person.restIn <= 0))) {
+        if (moving < (person.firstDance ? 9 : 3) && (person.moveIn <= 0 || (s.activity === 'dance' && person.restIn <= 0))) {
           choose(person, player, seat)
           if (person.path.length) {
             s.activity = 'walk'
@@ -211,6 +219,7 @@ export function studentLife(students: Student[], random = Math.random) {
         else if (s.seat) {
           if (turn(s, s.seat.yaw + PI, dt, 3.5) < 0.07) settle(person, dt, true)
         } else {
+          person.firstDance = false
           s.activity = 'dance'
           person.yaw = s.yaw
           person.lookIn = 0

@@ -100,17 +100,31 @@ function sameView(a, b) {
   return unchanged >= (a.length / 4) * 2 / 3
 }
 
-test('the entrance menu keeps the hall alive but locks walking until a Track is ready', async () => {
+test('the Player enters without music and can use the Music Player only by the DJ', async () => {
   await openHall()
-  const enter = page.getByRole('button', { name: 'Войти в зал' })
-  assert.ok(await enter.isVisible())
-  assert.ok(await enter.isDisabled())
+  assert.ok(await page.getByRole('button', { name: 'Начать' }).isEnabled())
+  assert.ok(await page.locator('.music-player').isHidden())
   const entrance = await frame()
   await hold('w', 800)
-  await page.mouse.click(100, 360)
-  assert.equal(await page.evaluate(() => document.pointerLockElement), null)
-  const later = await frame()
-  assert.ok(difference(entrance, later) > 0 && sameView(entrance, later), 'the lights change without moving the camera')
+  assert.ok(sameView(entrance, await frame()), 'cannot walk through the menu')
+  await startWalk()
+  assert.ok(await page.getByText('Для включения музыки обратитесь к диджею').isVisible())
+  await page.keyboard.press('e')
+  await page.keyboard.press('ArrowRight')
+  assert.ok(await page.locator('main').isHidden())
+  assert.ok(await page.locator('audio').evaluate(audio => audio.paused))
+  await page.keyboard.press('Escape')
+  assert.ok(await page.locator('.music-player').isHidden())
+  await returnToHall()
+  assert.ok(await page.locator('#welcome').isHidden())
+  await approachDJ()
+  await page.keyboard.press('e')
+  assert.ok(await page.locator('.music-player').isVisible())
+  await returnToHall()
+  assert.ok(await page.locator('audio').evaluate(audio => audio.paused))
+  await hold('w', 1100)
+  await page.keyboard.press('e')
+  assert.ok(await page.locator('.music-player').isHidden())
 })
 
 const invalid = { name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('not audio') }
@@ -122,12 +136,13 @@ async function chooseTracks(files) {
 }
 
 test('cancelling the picker and choosing an invalid Track leave the menu usable', async () => {
-  await openHall()
-  const enter = page.getByRole('button', { name: 'Войти в зал' })
+  await openDJ()
+  const enter = page.getByRole('button', { name: 'Включить музыку' })
   await chooseTracks([])
   assert.ok(await enter.isDisabled())
   await chooseTracks([invalid])
   await page.getByText('Не поддерживается').waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Воспроизвести broken.wav' }).isDisabled())
   assert.ok(await enter.isDisabled())
   await chooseTracks('tests/fixtures/tap.wav')
   await page.getByText('Готов').waitFor()
@@ -137,15 +152,13 @@ test('cancelling the picker and choosing an invalid Track leave the menu usable'
   assert.ok(await page.getByRole('listitem').getByText('tap.wav').isVisible())
 })
 
-test('the controls and entry button stay in view with a long Playlist on a short desktop', async t => {
+test('the DJ controls and return button stay in view with a long Playlist on a short desktop', async t => {
   const size = page.viewportSize()
   t.after(() => page.setViewportSize(size))
   await page.setViewportSize({ width: 1024, height: 640 })
-  await openHall()
+  await openDJ()
   await chooseTracks(Array.from({ length: 10 }, (_, i) => ({ ...doubleTap(), name: i + '.wav' })))
-  const keys = page.getByLabel('Управление')
-  assert.deepEqual(await keys.locator('kbd').allTextContents(), ['WASD', 'Shift', 'Мышь', 'E', 'Q', '← →', 'Esc'])
-  for (const item of [keys, page.getByRole('button', { name: 'Войти в зал' })]) {
+  for (const item of [page.locator('#choose'), page.locator('#enter'), page.getByRole('button', { name: 'Включить музыку' })]) {
     const box = await item.boundingBox()
     assert.ok(box.y >= 0 && box.y + box.height <= 640)
   }
@@ -161,8 +174,8 @@ function recordNetworkRequests(t) {
   return requests
 }
 
-test('a mixed Playlist plays local Tracks in order only after entry, without network traffic', async t => {
-  await openHall()
+test('a mixed Playlist plays local Tracks in order only after starting music, without network traffic', async t => {
+  await openDJ()
   const requests = recordNetworkRequests(t)
   const track = (name, mimeType) => ({ name, mimeType, buffer: readFileSync('tests/fixtures/' + name) })
   await chooseTracks([invalid, track('tap.wav', 'audio/wav'), track('rustle.wav', 'video/webm')])
@@ -173,7 +186,7 @@ test('a mixed Playlist plays local Tracks in order only after entry, without net
   assert.ok(await page.getByText('02 / 03').isVisible(), 'the display previews the first playable Track')
   assert.ok(await page.getByText('00:01').isVisible())
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('audio')].every(a => a.paused)))
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await page.getByRole('button', { name: 'Включить музыку' }).click()
   await page.locator('main').waitFor({ state: 'hidden', timeout: 5000 })
   for (const duration of [1.4, 1.6, 1.4]) {
     await page.waitForFunction(seconds => {
@@ -206,6 +219,7 @@ async function playing(seconds) {
 async function reloadAndWaitForPlaylist() {
   await page.reload()
   await waitForHallReady()
+  await visitDJ()
   await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
 }
 
@@ -217,9 +231,9 @@ async function clearSiteData() {
 
 test('the Playlist returns with playable local copies only after the Player opts in', async t => {
   t.after(clearSiteData)
-  await openHall()
+  await openDJ()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
-  const enter = page.getByRole('button', { name: 'Войти в зал' })
+  const enter = page.getByRole('button', { name: 'Включить музыку' })
   const files = ['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav']
   await chooseTracks(files)
   await page.getByText('Готов').nth(1).waitFor()
@@ -238,27 +252,29 @@ test('the Playlist returns with playable local copies only after the Player opts
   assert.deepEqual(requests, [])
   await page.reload()
   await waitForHallReady()
+  await visitDJ()
   await page.getByText('Готов').nth(1).waitFor({ timeout: 5000 })
   assert.ok(await remember.isChecked())
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), ['tap.wavГотов', 'rustle.wavГотов'])
   assert.ok(await page.locator('audio').evaluate(a => a.paused))
   await enter.click()
   await playing(1.4)
+  await page.keyboard.press('e')
   await page.keyboard.press('ArrowRight')
   await playing(1.6)
 })
 
 test('remembering follows Playlist edits until the Player removes the browser copies', async t => {
   t.after(clearSiteData)
-  await openHall()
+  await openDJ()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
   const saved = page.getByText('Сохранено', { exact: true })
   await remember.check()
   await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   await page.getByText('Готов').nth(1).waitFor()
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await page.getByRole('button', { name: 'Включить музыку' }).click()
   await playing(1.4)
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('e')
   await chooseTracks([doubleTap()])
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: 'Поднять double.wav' }).click()
@@ -268,7 +284,7 @@ test('remembering follows Playlist edits until the Player removes the browser co
   assert.deepEqual(await page.getByRole('listitem').locator('span').allTextContents(), ['double.wav', 'rustle.wav'])
   await remember.uncheck()
   await page.getByText('Копии удалены').waitFor({ timeout: 5000 })
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await page.getByRole('button', { name: 'Включить музыку' }).click()
   await playing(2.8)
   await reloadAndWaitForPlaylist()
   assert.ok(!await remember.isChecked())
@@ -277,7 +293,7 @@ test('remembering follows Playlist edits until the Player removes the browser co
 
 test('editing in another tab cannot restore copies after consent is withdrawn', async t => {
   t.after(clearSiteData)
-  await openHall()
+  await openDJ()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
   await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   await remember.check()
@@ -285,6 +301,8 @@ test('editing in another tab cannot restore copies after consent is withdrawn', 
   const other = await page.context().newPage()
   t.after(() => other.close())
   await other.goto(page.url())
+  await waitForHallReady(other)
+  await visitDJ(other)
   await other.getByText('Готов').nth(1).waitFor()
   await remember.uncheck()
   await page.getByText('Копии удалены').waitFor({ timeout: 5000 })
@@ -297,8 +315,9 @@ test('editing in another tab cannot restore copies after consent is withdrawn', 
 
 test('running out of browser space leaves the current Track playing and the last saved Playlist intact', async t => {
   t.after(clearSiteData)
-  await enterHall([pulses('long.wav', 10000)])
-  await page.keyboard.press('Escape')
+  await openDJ()
+  await startMusic([pulses('long.wav', 10000)])
+  await page.keyboard.press('e')
   const session = await page.context().newCDPSession(page)
   t.after(() => session.detach())
   // Allow one 1.92 MB recording before Chromium checks the first write.
@@ -311,14 +330,15 @@ test('running out of browser space leaves the current Track playing and the last
   assert.ok(await page.getByText('extra.wav').isVisible())
   await page.reload()
   await waitForHallReady()
+  await visitDJ()
   await page.getByText('Готов').first().waitFor({ timeout: 5000 })
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), ['long.wavГотов'])
 })
 
 test('clearing site data resets consent and requires a playable Track again', async () => {
-  await openHall()
+  await openDJ()
   const remember = page.getByRole('checkbox', { name: /Хранить копии треков/ })
-  const enter = page.getByRole('button', { name: 'Войти в зал' })
+  const enter = page.getByRole('button', { name: 'Включить музыку' })
   await remember.check()
   await chooseTracks('tests/fixtures/tap.wav')
   await page.getByText('Сохранено', { exact: true }).waitFor({ timeout: 5000 })
@@ -334,34 +354,59 @@ test('clearing site data resets consent and requires a playable Track again', as
   await playing(1.4)
 })
 
-test('left and right switch Tracks in both directions across the Playlist boundary', async () => {
-  await openHall()
+test('only at the DJ, left and right switch Tracks in both directions across the Playlist boundary', async () => {
+  await openDJ()
   await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
   await chooseTracks([doubleTap()])
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await page.getByRole('button', { name: 'Включить музыку' }).click()
   await playing(1.4)
+  await page.keyboard.press('ArrowLeft')
+  await playing(1.4)
+  await page.keyboard.press('e')
   await page.keyboard.press('ArrowLeft')
   await playing(2.8)
   await page.keyboard.press('ArrowRight')
   await playing(1.4)
   await page.keyboard.press('ArrowRight')
   await playing(1.6)
-  assert.ok(await page.locator('main').isHidden())
+  assert.ok(await page.locator('.music-player').isVisible())
 })
 
 async function openPlayingPlaylist(remaining) {
-  await openHall()
+  await openDJ()
   // Audio uses wall time even while the animation clock is paused. Keep the short
   // clips playing through menu edits on machines with software WebGL.
   await page.locator('audio').evaluate(a => { a.defaultPlaybackRate = 0.25 })
   await chooseTracks([doubleTap()])
   await chooseTracks(remaining)
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await page.getByRole('button', { name: 'Включить музыку' }).click()
   await playing(2.8)
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('e')
 }
+
+test('a Playlist row plays its Track directly and continues in the edited order', async () => {
+  await openDJ()
+  await page.locator('audio').evaluate(a => { a.defaultPlaybackRate = 0.25 })
+  await chooseTracks(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+  await chooseTracks([doubleTap()])
+  await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Поднять double.wav' }).click()
+  assert.ok(await page.locator('audio').evaluate(a => a.paused))
+  await page.getByRole('button', { name: 'Воспроизвести double.wav' }).click()
+  await playing(2.8)
+  assert.ok(await page.getByText('02 / 03').isVisible())
+  assert.ok(await page.getByRole('button', { name: 'Следующий трек' }).isEnabled())
+  assert.ok(await page.locator('#play').isHidden())
+  await endTrack()
+  await playing(1.6)
+  await page.getByRole('button', { name: 'Воспроизвести tap.wav' }).press('Enter')
+  await playing(1.4)
+  assert.equal(await page.locator('li[aria-current] span').textContent(), 'tap.wav')
+  await page.getByRole('button', { name: 'Удалить double.wav' }).click()
+  await playing(1.4)
+})
 
 test('the Music Player switches Tracks in the edited Playlist without leaving the menu', async () => {
   await openPlayingPlaylist(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
@@ -376,8 +421,9 @@ test('the Music Player switches Tracks in the edited Playlist without leaving th
 })
 
 test('the Music Player shows elapsed time and clears its display with the Playlist', async () => {
-  await enterHall([pulses('school.wav', 12000)])
-  await page.keyboard.press('Escape')
+  await openDJ()
+  await startMusic([pulses('school.wav', 12000)])
+  await page.keyboard.press('e')
   const timer = page.getByRole('timer')
   await timer.getByText('00:01').waitFor({ timeout: 2400 })
   assert.ok(await page.getByText('00:30').isVisible())
@@ -388,8 +434,9 @@ test('the Music Player shows elapsed time and clears its display with the Playli
 })
 
 test('the Music Player meters follow the two channels of the current Track', async () => {
-  await enterHall([pulses('stereo.wav', 20000, 5), pulses('silence.wav', 0)])
-  await page.keyboard.press('Escape')
+  await openDJ()
+  await startMusic([pulses('stereo.wav', 20000, 5), pulses('silence.wav', 0)])
+  await page.keyboard.press('e')
   async function levels() {
     await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
     await advance(250)
@@ -406,10 +453,8 @@ test('removing Tracks follows the remaining order, repeats one and allows a fres
   const resume = page.getByRole('button', { name: 'Вернуться в зал' })
   const remove = name => page.getByRole('button', { name: 'Удалить ' + name }).click()
   await remove('tap.wav')
-  await resume.click()
   await page.keyboard.press('ArrowRight')
   await playing(1.6)
-  await page.keyboard.press('Escape')
   await remove('rustle.wav')
   await playing(2.8)
   await page.locator('audio').evaluate(a => { a.currentTime = 2.7 })
@@ -418,16 +463,17 @@ test('removing Tracks follows the remaining order, repeats one and allows a fres
     return !a.paused && a.currentTime > 0 && a.currentTime < 1
   }, null, { timeout: 2000 })
   await remove('double.wav')
-  assert.ok(await resume.isDisabled())
+  assert.ok(await resume.isEnabled())
+  assert.ok(await page.locator('#play').isDisabled())
   assert.ok(await page.locator('audio').evaluate(a => a.paused))
   await chooseTracks('tests/fixtures/tap.wav')
-  await resume.click()
+  await page.locator('#play').click()
   await playing(1.4)
 })
 
 test('volume survives reloads with or without a saved Playlist until site data is cleared', async t => {
   t.after(clearSiteData)
-  await openHall()
+  await openDJ()
   const slider = page.getByRole('slider', { name: 'Громкость' })
   async function checkVolume(percent) {
     assert.equal(await slider.inputValue(), String(percent))
@@ -446,7 +492,7 @@ test('volume survives reloads with or without a saved Playlist until site data i
   await reloadAndWaitForPlaylist()
   await checkVolume(10)
   await page.getByText('Готов', { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Войти в зал' }).click()
+  await page.getByRole('button', { name: 'Включить музыку' }).click()
   await playing(1.4)
   assert.equal(await page.locator('audio').evaluate(a => a.volume), 0.1)
 
@@ -455,8 +501,15 @@ test('volume survives reloads with or without a saved Playlist until site data i
   await checkVolume(100)
 })
 
-async function waitForHallReady() {
-  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+async function waitForHallReady(tab = page) {
+  // Shader compilation and the first draw run before the title screen.
+  const start = tab.getByRole('button', { name: 'Начать' })
+  const deadline = Date.now() + 60000
+  while (!await start.isVisible()) {
+    assert.ok(Date.now() < deadline, 'loading the Assembly Hall timed out')
+    await tab.clock.fastForward(100)
+    await tab.waitForTimeout(50)
+  }
 }
 
 async function openHall() {
@@ -464,25 +517,78 @@ async function openHall() {
   await waitForHallReady()
 }
 
-async function enterHall(files = 'tests/fixtures/tap.wav') {
+async function startWalk(tab = page) {
+  await tab.mouse.move(100, 360)
+  await tab.getByRole('button', { name: 'Начать' }).press('Enter')
+  await tab.waitForFunction(() => !!document.pointerLockElement)
+}
+
+async function enterHall() {
   await openHall()
-  await enterFromMenu(files)
+  await startWalk()
+  // Compare the hall without the temporary message covering the windows.
+  await page.locator('#welcome').evaluate(el => el.getAnimations().forEach(a => a.finish()))
+  await advance(100)
 }
 
-// A fixed route tests the geometry of the steps and aisles. Pause the Track
-// so that a Student cannot randomly cross the route halfway through the walk.
-async function enterForLayoutWalk() {
-  await enterHall()
-  await page.locator('audio').evaluate(audio => audio.pause())
+async function returnToHall() {
+  await page.getByRole('button', { name: 'Вернуться в зал' }).press('Enter')
+  await page.waitForFunction(() => !!document.pointerLockElement)
 }
 
-async function enterFromMenu(files) {
+async function approachDJ(tab = page) {
+  // Face the Stage, clear the chairs, then back up the middle of the Rear Riser.
+  await tab.mouse.move(635, 360)
+  for (const [key, steps] of [['a', 8], ['s', 42], ['a', 12], ['s', 18]]) {
+    await tab.keyboard.down(key)
+    for (let i = 0; i < steps; i++) await tab.clock.fastForward(100)
+    await tab.keyboard.up(key)
+    await tab.clock.fastForward(100)
+    await tab.clock.fastForward(100)
+  }
+  assert.ok(await tab.locator('#dj-hint').isVisible(), 'within reach of the DJ')
+}
+
+async function visitDJ(tab = page) {
+  await startWalk(tab)
+  await approachDJ(tab)
+  await tab.keyboard.press('e')
+  await tab.locator('.music-player').waitFor()
+}
+
+async function openDJ() {
+  await openHall()
+  await visitDJ()
+}
+
+async function startMusic(files) {
   await chooseTracks(files)
   await page.getByText('Проверка…').first().waitFor({ state: 'hidden' })
-  // Keep the same mouse origin for the turns measured below.
-  await page.mouse.move(100, 360)
-  await page.getByRole('button', { name: 'Войти в зал' }).press('Enter')
-  await page.waitForFunction(() => !!document.pointerLockElement)
+  await page.mouse.move(635, 360)
+  await page.getByRole('button', { name: 'Включить музыку' }).press('Enter')
+  await page.locator('main').waitFor({ state: 'hidden' })
+}
+
+// Retrace the same route before the Students move so the sign and speaker
+// measurements still use the Hall Entrance as their common reference point.
+async function musicAtEntrance(files) {
+  await openDJ()
+  await startMusic(files)
+  await page.locator('audio').evaluate(audio => audio.pause())
+  for (const [key, milliseconds] of [['w', 1700], ['d', 1200], ['w', 4235], ['d', 800]]) {
+    await hold(key, milliseconds)
+    await advance(300)
+  }
+  await turnTo(100)
+  await page.locator('audio').evaluate(audio => audio.play())
+}
+
+async function endTrack() {
+  const previous = await page.locator('audio').evaluate(audio => {
+    audio.currentTime = audio.duration
+    return audio.src
+  })
+  await page.waitForFunction(url => document.querySelector('audio').src !== url, previous)
 }
 
 async function hold(key, milliseconds) {
@@ -562,9 +668,9 @@ async function meterSpeakers() {
 }
 
 test('Crowd Ambience stays behind the Track and falls silent at zero volume', async t => {
-  await openHall()
+  await openDJ()
   const read = await meterSpeakers()
-  await enterFromMenu([pulses('steady.wav', 12000, 30)])
+  await startMusic([pulses('steady.wav', 12000, 30)])
   function measure() {
     return read(() => {
       const [{ samples: left }, { samples: right }] = window.sampleSpeakers()
@@ -587,10 +693,9 @@ test('Crowd Ambience stays behind the Track and falls silent at zero volume', as
 })
 
 test('the Assembly Hall preserves stereo and softens the music from the speakers to the rear door', async t => {
-  await openHall()
+  await openDJ()
   const read = await meterSpeakers()
-  await enterFromMenu([pulses('stereo.wav', 20000)])
-  await turnTo(635)
+  await startMusic([pulses('stereo.wav', 20000)])
   async function measure() {
     return read(() => window.sampleSpeakers().map(({ samples, rate }) => {
       // Measure the 100 Hz test tone over each 10 ms period so a laugh
@@ -611,12 +716,16 @@ test('the Assembly Hall preserves stereo and softens the music from the speakers
       return { peak, reflections }
     }))
   }
-  await hold('w', 2000)
-  await advance(300)
-  const near = await measure()
-  await hold('s', 8300)
   await advance(300)
   const far = await measure()
+  // Leave the riser and follow the door side to the speakers.
+  await hold('w', 1750)
+  await advance(300)
+  await hold('d', 1860)
+  await advance(300)
+  await hold('w', 6500)
+  await advance(300)
+  const near = await measure()
   for (const [left, right] of [near, far]) {
     assert.ok(left.peak > 0.35 && Math.abs(right.peak / left.peak - 0.5) < 0.03,
       `stereo peaks ${left.peak}, ${right.peak}`)
@@ -703,7 +812,7 @@ test('B toggles head bob without changing walking distance or mouse look', async
 })
 
 test('Q toggles dancing in place without losing mouse look or changing the next walk', async () => {
-  await enterHall([pulses('quiet.wav', 30)])
+  await enterHall()
   await turnTo(635)
   const stage = await frame()
   await page.keyboard.press('q')
@@ -750,7 +859,7 @@ async function signRow() {
 }
 
 test('the Player shifts weight to both sides while dancing and settles back in the centre', async t => {
-  await enterHall([pulses('quiet.wav', 100, 30)])
+  await enterHall()
   await turnTo(1159, 90)
   const centre = (await signPosition()).x
   await page.keyboard.press('q')
@@ -767,7 +876,7 @@ test('the Player shifts weight to both sides while dancing and settles back in t
 })
 
 test('a bass attack adds a distinct dip that releases during the held note', async t => {
-  await enterHall([pulses('mid.wav', 20000, 30, 1000), pulses('bass.wav', 20000, 30)])
+  await musicAtEntrance([pulses('mid.wav', 20000, 30, 1000), pulses('bass.wav', 20000, 30)])
   await turnTo(1159, 90)
   await page.keyboard.press('q')
   await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
@@ -775,7 +884,7 @@ test('a bass attack adds a distinct dip that releases during the held note', asy
   // Compare equal-volume tones at the same point in the regular bounce.
   const steady = await signRow()
   await advance(406)
-  await page.keyboard.press('ArrowRight')
+  await endTrack()
   await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.25)
   await advance(150)
   const hit = await signRow()
@@ -787,7 +896,7 @@ test('a bass attack adds a distinct dip that releases during the held note', asy
 })
 
 test('the dance follows a quiet Track, rhythmic hits and a return to quiet', async t => {
-  await enterHall([pulses('quiet.wav', 100, 30), pulses('hits.wav', 20000)])
+  await musicAtEntrance([pulses('quiet.wav', 100, 30), pulses('hits.wav', 20000)])
   await turnTo(1159, 90)
   await page.keyboard.down('q')
   await page.keyboard.down('q') // auto-repeat must not stop the dance
@@ -810,9 +919,9 @@ test('the dance follows a quiet Track, rhythmic hits and a return to quiet', asy
     return Math.max(...rows) - Math.min(...rows)
   }
   const quiet = await measureSignTravel()
-  await page.keyboard.press('ArrowRight')
+  await endTrack()
   const hits = await measureSignTravel()
-  await page.keyboard.press('ArrowLeft')
+  await endTrack()
   const quietAgain = await measureSignTravel()
   t.diagnostic(`Exit sign travel: ${[quiet, hits, quietAgain].map(n => n.toFixed(2)).join(' → ')}`)
   assert.ok(Math.min(quiet, quietAgain) > 0.3, 'even a quiet Track has a visible sway')
@@ -820,7 +929,7 @@ test('the dance follows a quiet Track, rhythmic hits and a return to quiet', asy
 })
 
 test('walk from the entrance up the Stage steps, look back across the hall and descend', async () => {
-  await enterForLayoutWalk()
+  await enterHall()
   const entrance = await frame()
   const crossing = await walk('w', 2015)
   assert.ok(difference(entrance, crossing) > 10, 'walked into the hall')
@@ -894,33 +1003,14 @@ test('quick steps stop at the Stage equipment and curtains but leave a way back'
   await page.keyboard.up('Shift')
 })
 
-test('dancing Students stop quick steps and leave space to pass on the door side', async () => {
+test('the Dance Floor by the doors stays clear until the music starts', async () => {
   await enterHall()
   await turnTo(635, 490)
-  await walk('a', 380) // Line up with the nearer partner, looking back at the Stage.
+  await walk('a', 380)
   await page.keyboard.down('Shift')
-  const stopped = await walk('s', 650, 'high')
-  assert.ok(sameView(stopped, await walk('s', 350, 'high')), 'cannot back through a Student')
+  const floor = await walk('s', 650, 'high')
+  assert.ok(!sameView(floor, await walk('s', 350, 'high')), 'can walk through the old dancing group')
   await page.keyboard.up('Shift')
-  const beside = await walk('d', 380)
-  assert.ok(!sameView(beside, await walk('s', 1200)), 'can continue along the wall')
-})
-
-test('E cannot slide through a dancing Student to reach a free chair', async () => {
-  await enterHall()
-  await turnTo(635)
-  await walk('s', 1600)
-  await walk('a', 305)
-  // At (4.10, 0.84), lining up with the fourth chair would cross the pair.
-  await turnTo(1068, 546)
-  const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
-  assert.ok(await hint.isHidden(), 'approach blocked')
-  await page.keyboard.press('e')
-  await advance(700)
-  await turnTo(635)
-  await walk('d', 315)
-  await turnTo(979, 645)
-  assert.ok(await hint.isVisible(), 'the same chair is reachable past the pair')
 })
 
 test('a seated Student blocks E but leaves the next chair by the doors available', async () => {
@@ -997,7 +1087,7 @@ test('the reminder to press Q again disappears during the dance, on stopping and
 })
 
 test('dancing hides the chair hint and leaves E available afterwards', async () => {
-  await enterHall([pulses('quiet.wav', 100, 30)])
+  await enterHall()
   const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
   await approachChair('windows')
   assert.ok(await hint.isVisible())
@@ -1066,15 +1156,15 @@ async function sitBy(wall) {
   await advance(700)
 }
 
-test('switching Tracks and reopening the Playlist keep the Player seated', async () => {
-  await enterHall(['tests/fixtures/tap.wav', 'tests/fixtures/rustle.wav'])
+test('arrow keys and Escape leave the Player seated without opening the Music Player', async () => {
+  await enterHall()
   await sitBy('doors')
   await turnTo(930, 600)
   const seated = await frame()
-  const duration = await page.locator('audio').evaluate(a => a.duration)
   await page.keyboard.press('ArrowRight')
-  await playing(duration === 1.4 ? 1.6 : 1.4)
   await page.keyboard.press('Escape')
+  assert.ok(await page.locator('.music-player').isHidden())
+  assert.ok(await page.locator('audio').evaluate(a => a.paused))
   await page.keyboard.press('e')
   await page.getByRole('button', { name: 'Вернуться в зал' }).click()
   await advance(700)
@@ -1166,7 +1256,7 @@ test('the New Year Tree blocks a direct approach and allows a diagonal step alon
 })
 
 test('each Rear Riser tier has usable seats beside the centre aisle facing the Stage', async () => {
-  await enterForLayoutWalk()
+  await enterHall()
   await page.keyboard.press('b')
   await turnTo(635)
   await walk('a', 3100)
@@ -1183,10 +1273,13 @@ test('each Rear Riser tier has usable seats beside the centre aisle facing the S
       mouseY += 245
       await turnTo(mouseX, mouseY)
       assert.ok(await hint.isHidden(), 'operator chair is reserved')
+      assert.ok(await page.locator('#dj-hint').isVisible())
       const desk = await frame()
       await page.keyboard.press('e')
+      assert.ok(await page.locator('.music-player').isVisible())
+      await page.mouse.move(mouseX, mouseY)
+      await returnToHall()
       await advance(700)
-      // The music changes the light across the whole tabletop even at a fixed pose.
       assert.ok(difference(desk, await frame()) < 3, 'E leaves the player standing')
       assert.ok(difference(desk, await walk('w', 350)) < 3, 'cannot walk through the desk')
       await walk('a', 454)
@@ -1263,7 +1356,7 @@ for (const { pace, quick, speed, brakingMs } of [
   { pace: 'quick steps without bob', quick: true, speed: 3.6, brakingMs: 300 },
 ]) {
   test(`${pace} around the New Year Tree and up and down the Rear Riser`, async () => {
-    await enterForLayoutWalk()
+    await enterHall()
     await turnTo(635, 490)
     // Average the fine floorboards before comparing the two ends of the route.
     const entrance = await frame('high')
