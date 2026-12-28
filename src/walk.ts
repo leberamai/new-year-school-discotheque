@@ -1,6 +1,6 @@
 import { Group, MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { chairClearance, eyeHeight, hall, playerRadius, type Seat } from './layout'
-import { lookForChair, sitDown, standUp } from './seating'
+import { lookForChair, sitDown, standUp, type Footprint } from './seating'
 import type { Student } from './students'
 
 const speed = 2.4
@@ -11,6 +11,7 @@ const sensitivity = 0.003
 export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, onMenu: () => void, students: Student[]) {
   const occupied = new Set(students.flatMap(student => student.activity === 'sit' ? [student.seat] : []))
   const roundObstacles = [{ x: 0, z: 0, radius: hall.treeRadius }, ...students.map(footprint)]
+  const availableChair = () => lookForChair(camera, occupied, roundObstacles)
   camera.rotation.reorder('YXZ')
   // Move only the view sideways. Walking, seating and sound keep the Player's position.
   const cameraRig = new Group()
@@ -41,7 +42,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     const standing = active && !dancing && !seat && !transition
     // A backrest can come back into view as the dance settles. Opening the menu cancels this check.
     recheckChair = standing && danceBlend > 0
-    hint.hidden = !standing || !lookForChair(camera, occupied)
+    hint.hidden = !standing || !availableChair()
   }
 
   window.addEventListener('keydown', event => {
@@ -64,7 +65,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
       transition = standUp(camera, seat)
       seat = undefined
     } else if (event.code === 'KeyE' && !event.repeat && !transition) {
-      seat = lookForChair(camera, occupied)
+      seat = availableChair()
       if (seat) {
         stopWalking()
         bob = 0
@@ -266,7 +267,7 @@ function footprint({ x, z, yaw, activity }: Student) {
   return { x, z, radius: activity === 'dance' ? 0.39 : 0.28 }
 }
 
-function move(position: Vector3, step: Vector3, velocity: Vector3, roundObstacles: ReturnType<typeof footprint>[]) {
+function move(position: Vector3, step: Vector3, velocity: Vector3, roundObstacles: Footprint[]) {
   const previousZ = position.z
   position.add(step)
   const { x: requestedX, z: requestedZ } = position

@@ -77,7 +77,7 @@ test('the Assembly Hall renders in WebGL 2 at the project URL and after reload',
       requests.length = 0
       await page.reload()
     }
-    await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+    await waitForHallReady()
     const models = requests.filter(url => url.endsWith('.glb'))
     assert.equal(new Set(models).size, 21, 'loaded 20 distinct Students and the Music Operator')
     assert.ok(await page.evaluate(() => !!document.querySelector('canvas')?.getContext('webgl2')))
@@ -205,7 +205,7 @@ async function playing(seconds) {
 
 async function reloadAndWaitForPlaylist() {
   await page.reload()
-  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+  await waitForHallReady()
   await page.getByRole('button', { name: 'Выбрать музыку', disabled: false }).waitFor()
 }
 
@@ -237,7 +237,7 @@ test('the Playlist returns with playable local copies only after the Player opts
   await page.getByText('Сохранено 2 из 3').waitFor({ timeout: 5000 })
   assert.deepEqual(requests, [])
   await page.reload()
-  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+  await waitForHallReady()
   await page.getByText('Готов').nth(1).waitFor({ timeout: 5000 })
   assert.ok(await remember.isChecked())
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), ['tap.wavГотов', 'rustle.wavГотов'])
@@ -310,7 +310,7 @@ test('running out of browser space leaves the current Track playing and the last
   await playing(30)
   assert.ok(await page.getByText('extra.wav').isVisible())
   await page.reload()
-  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+  await waitForHallReady()
   await page.getByText('Готов').first().waitFor({ timeout: 5000 })
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), ['long.wavГотов'])
 })
@@ -455,9 +455,13 @@ test('volume survives reloads with or without a saved Playlist until site data i
   await checkVolume(100)
 })
 
+async function waitForHallReady() {
+  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+}
+
 async function openHall() {
   await page.goto(server.resolvedUrls.local[0])
-  await page.getByRole('button', { name: 'Войти в зал' }).waitFor()
+  await waitForHallReady()
 }
 
 async function enterHall(files = 'tests/fixtures/tap.wav') {
@@ -853,6 +857,23 @@ test('a chatting pair stops quick steps and leaves space to pass on the door sid
   assert.ok(!sameView(beside, await walk('s', 1200)), 'can continue along the wall')
 })
 
+test('E cannot slide through a chatting Student to reach a free chair', async () => {
+  await enterHall()
+  await turnTo(635)
+  await walk('s', 1600)
+  await walk('a', 305)
+  // At (4.10, 0.84), lining up with the fourth chair would cross the pair.
+  await turnTo(1068, 546)
+  const hint = page.getByRole('status').filter({ hasText: 'Сесть' })
+  assert.ok(await hint.isHidden(), 'approach blocked')
+  await page.keyboard.press('e')
+  await advance(700)
+  await turnTo(635)
+  await walk('d', 315)
+  await turnTo(979, 645)
+  assert.ok(await hint.isVisible(), 'the same chair is reachable past the pair')
+})
+
 test('a seated Student blocks E but leaves the next chair by the doors available', async () => {
   await enterHall()
   await turnTo(635)
@@ -1020,7 +1041,8 @@ for (const wall of ['windows', 'doors']) {
     await sitBy(wall)
     const origin = wall === 'windows' ? 100 : 1159
     const sign = wall === 'windows' ? 1 : -1
-    const straight = await frame()
+    // Average fine details in the dancers and tree when comparing the two centre views.
+    const straight = await frame('high')
 
     // A quarter turn takes just under 524 pixels at the game's mouse sensitivity.
     await turnTo(origin + sign * 500, 650)
@@ -1032,7 +1054,7 @@ for (const wall of ['windows', 'doors']) {
     assert.ok(sameView(edge, await frame()), 'cannot look behind the chair')
     await turnTo(origin + sign * 176, 650)
     // The mouse travels in whole pixels, so 524 px overshoots the centre by about 0.07°.
-    assert.ok(difference(straight, await frame()) < 2.5, 'a quarter turn returns to centre')
+    assert.ok(difference(straight, await frame('high')) < 2.5, 'a quarter turn returns to centre')
     await turnTo(origin - sign * 348, 650)
     const opposite = await frame()
     assert.ok(difference(edge, opposite) > 5, 'can face the other side')

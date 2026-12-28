@@ -1,11 +1,14 @@
 import { hall, type Seat } from './layout'
 
-function dancing(id: string, x: number, z: number, yaw: number) {
+type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+type StudentId = `${Digit}${Digit}_${'man' | 'woman'}`
+
+function dancing(id: StudentId, x: number, z: number, yaw: number) {
   return { id, x, z, yaw, activity: 'dance' as const }
 }
 
 // Models face +Z. Turn both partners along the line between them.
-function pair(a: string, b: string, x: number, z: number, dx: number, dz: number) {
+function pair(a: StudentId, b: StudentId, x: number, z: number, dx: number, dz: number) {
   const yaw = Math.atan2(dx, dz)
   return [
     { id: a, x, z, yaw, activity: 'chat' as const },
@@ -14,7 +17,7 @@ function pair(a: string, b: string, x: number, z: number, dx: number, dz: number
 }
 
 // Thigh angles are fitted to the individual inseams with both feet on the parquet.
-function sitting(id: string, seat: Seat, bend: number) {
+function sitting(id: StudentId, seat: Seat, bend: number) {
   const yaw = seat.yaw + Math.PI
   return { id, seat, bend, x: seat.x + 0.015 * Math.sin(yaw), z: seat.z, yaw, activity: 'sit' as const }
 }

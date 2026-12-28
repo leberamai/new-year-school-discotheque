@@ -45,8 +45,6 @@ function prepare(root: Object3D) {
 }
 
 function motion(root: Object3D, student: Student) {
-  const sitting = student.activity === 'sit'
-  const talking = student.activity === 'chat'
   const bone = (name: string) => root.getObjectByName('mixamorig' + name)!
   const rotate = (name: string) => joint(root, 'mixamorig' + name)
   const hips = bone('Hips')
@@ -71,43 +69,59 @@ function motion(root: Object3D, student: Student) {
   const anklePosition = () => hips.parent!.worldToLocal(foot.getWorldPosition(point))
   const planted = anklePosition().clone()
 
-  return (seconds: number) => {
-    const phase = seconds * Math.PI * 2
-    const sway = Math.sin(phase)
-    const turn = Math.sin(seconds * 1.2)
-    const bend = sitting ? student.bend : talking ? 0.04 : 0.19 - 0.12 * Math.cos(2 * phase)
-    const shin = sitting ? 0.03 : 1.08 * bend
-    if (talking) {
-      spine(0.02, 0.07 * turn)
-      head(0.07 * Math.sin(3 * seconds), -0.1 * turn)
-    } else {
-      spine(sitting ? 0.07 : 0.035, sitting ? 0.03 * turn : 0.16 * sway, sitting ? 0 : -0.12 * sway)
-      chest(0, sitting ? 0 : 0.1 * Math.cos(phase))
-      head(sitting ? -0.16 : 0.055 * Math.sin(phase * 2) - 0.05, sitting ? 0.16 * turn : -0.13 * sway)
-    }
-    for (const { sign, thigh, knee, ankle, arm, elbow, hand } of sides) {
+  function bendLegs(bend: number, shin = 1.08 * bend) {
+    for (const { thigh, knee, ankle } of sides) {
       thigh(-bend)
       knee(bend + shin)
       ankle(-shin)
-      if (talking) {
-        const gesture = Math.max(0, sign * turn)
-        arm(0.06 - 0.19 * gesture, 0, -sign * 0.51)
-        elbow(-0.17 - 0.88 * gesture, -sign * 0.32)
-      } else if (sitting) {
-        arm(-0.18, 0, -sign * 0.53)
-        elbow(0.15, -sign * 0.79)
-        hand(-0.18)
-      } else {
-        const reach = sign * Math.sin(phase - 0.5)
-        arm(-0.32 - 0.25 * reach, -sign * 0.18, sign * (0.34 * reach - 0.17))
-        elbow(-0.6 - 0.45 * reach, -sign * 0.6)
-        hand(0.13)
-      }
     }
     hips.position.copy(rest)
     const current = anklePosition()
     hips.position.y += planted.y - current.y
-    if (!sitting) hips.position.z += planted.z - current.z
+    if (student.activity !== 'sit') hips.position.z += planted.z - current.z
+  }
+
+  if (student.activity === 'sit') {
+    bendLegs(student.bend, 0.03)
+    for (const { sign, arm, elbow, hand } of sides) {
+      arm(-0.18, 0, -sign * 0.53)
+      elbow(0.15, -sign * 0.79)
+      hand(-0.18)
+    }
+    return (seconds: number) => {
+      const turn = Math.sin(seconds * 1.2)
+      spine(0.07, 0.03 * turn)
+      head(-0.16, 0.16 * turn)
+    }
+  }
+
+  if (student.activity === 'chat') {
+    bendLegs(0.04)
+    return (seconds: number) => {
+      const turn = Math.sin(seconds * 1.2)
+      spine(0.02, 0.07 * turn)
+      head(0.07 * Math.sin(3 * seconds), -0.1 * turn)
+      for (const { sign, arm, elbow } of sides) {
+        const gesture = Math.max(0, sign * turn)
+        arm(0.06 - 0.19 * gesture, 0, -sign * 0.51)
+        elbow(-0.17 - 0.88 * gesture, -sign * 0.32)
+      }
+    }
+  }
+
+  return (seconds: number) => {
+    const phase = seconds * Math.PI * 2
+    const sway = Math.sin(phase)
+    bendLegs(0.19 - 0.12 * Math.cos(2 * phase))
+    spine(0.035, 0.16 * sway, -0.12 * sway)
+    chest(0, 0.1 * Math.cos(phase))
+    head(0.055 * Math.sin(phase * 2) - 0.05, -0.13 * sway)
+    for (const { sign, arm, elbow, hand } of sides) {
+      const reach = sign * Math.sin(phase - 0.5)
+      arm(-0.32 - 0.25 * reach, -sign * 0.18, sign * (0.34 * reach - 0.17))
+      elbow(-0.6 - 0.45 * reach, -sign * 0.6)
+      hand(0.13)
+    }
   }
 }
 
@@ -117,7 +131,7 @@ export function addStudents(scene: Object3D) {
   const shadow = new Mesh(new PlaneGeometry(1.25, 0.85).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ map: glow(), color: 0x080411, transparent: true, opacity: 0.78, depthWrite: false }))
   shadow.renderOrder = 2
-  const ready = Promise.all(students.map(async (student, i) => {
+  async function place(student: Student, i: number) {
     const { id, x, z, yaw, activity } = student
     const url = new URL(`./students/student_${id}.glb`, import.meta.url)
     const { scene: root } = await loader.loadAsync(url.href)
@@ -137,8 +151,12 @@ export function addStudents(scene: Object3D) {
     }
     scene.add(root)
     return student
-  }).map(load => load.catch(error => console.warn('Student unavailable', error))))
-    .then(results => results.filter(student => student !== undefined))
+  }
+
+  const ready = Promise.all(students.map((student, i) =>
+    place(student, i).catch(error => console.warn('Student unavailable', student.id, error))
+  )).then(results => results.filter(student => student !== undefined))
+
   function updateStudents(seconds: number) {
     for (const animate of animations) animate(seconds)
   }
