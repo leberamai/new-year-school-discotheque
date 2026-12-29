@@ -1,0 +1,6 @@
+{
+  "scale": 1.055,
+  "face": { "chinLift": -3, "cheeks": -1, "jaw": 2.4, "nose": 2.2, "smile": 2.8, "brows": -1.6, "eyeSpacing": -0.9, "squint": 0.28, "skin": "#dba78c" },
+  "hair": { "style": "ponytail", "color": "#3b2220", "seed": 517, "sweep": 1, "fringe": 0.85, "volume": 1 },
+  "outfit": { "style": "track", "main": "#bb2147", "trim": "#181f41", "accent": "#fdf0d7", "denim": "#34537e", "shoes": "#ae1d3c" }
+}

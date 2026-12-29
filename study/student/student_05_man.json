@@ -1,0 +1,8 @@
+{
+  "scale": 0.943,
+  "face": { "chinLift": 7, "cheeks": 5.6, "jaw": -3.5, "nose": 3, "smile": 5.5, "brows": 3, "eyeSpacing": -1.8, "squint": 0.34, "skin": "#d8ad95" },
+  "hair": { "style": "curls", "color": "#472621", "seed": 521, "sweep": 1, "fringe": 0.86, "volume": 1.05 },
+  "knit": { "style": "plaid", "body": "#ba382b", "rib": "#191820", "trim": "#e4a95c" },
+  "denim": "#ad8b60",
+  "canvas": "#141820"
+}

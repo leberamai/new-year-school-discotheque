@@ -84,6 +84,16 @@
         <div role="alert" class="error"></div>
         <button id="play" class="primary" hidden disabled>Включить музыку</button>
         <button id="enter" class="primary" hidden>Начать</button>
+        <button id="settings" class="primary secondary" aria-controls="settings-panel" hidden>Настройки</button>
+        <section id="settings-panel" aria-labelledby="settings-title" hidden>
+          <h2 id="settings-title">Настройки</h2>
+          <label for="students">
+            Школьники в зале
+            <input id="students" type="checkbox" role="switch" checked autocomplete="off" aria-describedby="students-help">
+          </label>
+          <p id="students-help">Выключите, чтобы остаться в зале без школьников. Диджей останется за пультом.</p>
+          <button id="back" class="primary secondary">Назад</button>
+        </section>
         <footer hidden aria-label="Управление">
           <kbd>WASD</kbd> Ходьба <kbd>Shift</kbd> Быстрый шаг
           <kbd>Мышь</kbd> Обзор <kbd>E</kbd> Стул или диджей

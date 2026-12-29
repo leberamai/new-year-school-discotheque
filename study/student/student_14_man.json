@@ -1,0 +1,9 @@
+{
+  "scale": 0.971,
+  "width": 1.09,
+  "face": {"chinLift": 4, "cheeks": 3, "jaw": 6, "nose": -4, "smile": 4, "brows": -1.8, "eyeSpacing": 0.4, "squint": 0.21, "freckles": true, "greenEyes": true},
+  "hair": {"style": "hawk", "color": "#d15b26", "seed": 3811, "volume": 1, "sweep": -1, "fringe": 0.36},
+  "knit": {"style": "hockey", "body": "#f7e8ca", "rib": "#172137", "sleeves": "#cc2633", "trim": "#fab742"},
+  "denim": "#465366",
+  "canvas": "#b52823"
+}

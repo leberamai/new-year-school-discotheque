@@ -90,6 +90,10 @@ export function showMenu(onEnter: () => void) {
   const duration = menu.querySelector<HTMLElement>('#duration')!
   const meters = menu.querySelectorAll('meter')
   const enter = menu.querySelector<HTMLButtonElement>('#enter')!
+  const settings = menu.querySelector<HTMLButtonElement>('#settings')!
+  const panel = menu.querySelector<HTMLElement>('#settings-panel')!
+  const students = menu.querySelector<HTMLInputElement>('#students')!
+  const controls = menu.querySelector('footer')!
   const list = menu.querySelector('ol')!
   const message = menu.querySelector<HTMLElement>('[role=alert]')!
   const audio = document.querySelector('audio')!
@@ -146,10 +150,34 @@ export function showMenu(onEnter: () => void) {
     }
   }
 
-  function ready() {
+  function showSettings(open: boolean) {
+    panel.hidden = !open
+    controls.hidden = enter.hidden = settings.hidden = open
+    if (open) students.focus()
+    else settings.focus()
+  }
+  settings.onclick = () => showSettings(true)
+  panel.querySelector('button')!.onclick = () => showSettings(false)
+
+  function ready(setStudents: (enabled: boolean) => void) {
+    const key = 'new-year-school-discotheque:students'
+    try {
+      students.checked = localStorage.getItem(key) !== 'off'
+    } catch {
+      // Keep the default when storage is unavailable.
+    }
+    setStudents(students.checked)
+    students.onchange = () => {
+      setStudents(students.checked)
+      try {
+        localStorage.setItem(key, students.checked ? 'on' : 'off')
+      } catch {
+        // The setting still applies to this visit.
+      }
+    }
     menu.classList.remove('loading')
     menu.querySelector('#loading')!.remove()
-    menu.querySelector('footer')!.hidden = enter.hidden = false
+    controls.hidden = enter.hidden = settings.hidden = false
   }
 
   function updateControls() {
@@ -334,7 +362,9 @@ export function showMenu(onEnter: () => void) {
   }
 
   window.addEventListener('keydown', event => {
-    if (menu.hidden || player.hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+    if (menu.hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+    if (!panel.hidden && event.code === 'Escape') return showSettings(false)
+    if (player.hidden) return
     if (event.code === 'Escape') {
       event.stopImmediatePropagation()
       return resume()
@@ -354,6 +384,10 @@ export function showMenu(onEnter: () => void) {
   let firstVisit = true
   enter.onclick = () => {
     welcome.hidden = !firstVisit
+    if (firstVisit) {
+      settings.remove()
+      panel.remove()
+    }
     firstVisit = false
     resume()
   }

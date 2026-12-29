@@ -113,7 +113,7 @@ export async function setupMusic(audio: HTMLAudioElement, listener: ListenerPosi
   const rhythm = createDanceRhythm()
   audio.addEventListener('loadstart', rhythm.reset)
   audio.addEventListener('seeking', rhythm.reset)
-  return (deltaSeconds: number) => {
+  return (deltaSeconds: number, studentsPresent: boolean) => {
     let bassPower = 0
     for (const [channel, meter] of meters.entries()) {
       meter.getFloatTimeDomainData(samples)
@@ -129,7 +129,7 @@ export async function setupMusic(audio: HTMLAudioElement, listener: ListenerPosi
     const transient = (target - level * 1.3) / (level + 0.08)
     const response = target > level ? 0.035 : 0.18
     level += (target - level) * (1 - Math.exp(-deltaSeconds / response))
-    updateSound?.(level)
+    updateSound?.(studentsPresent ? level : 0)
     // Accent a rise above the recent bass, then fade even if the note continues.
     const bass = Math.sqrt(bassPower)
     const attack = (bass - 1.2 * recentBass - 0.005) / (0.035 + recentBass)

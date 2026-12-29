@@ -1,0 +1,7 @@
+{
+  "scale": 0.946,
+  "width": 0.99,
+  "face": {"chinLift": 6, "cheeks": 4, "jaw": -2, "nose": -3, "smile": 4, "brows": 1.6, "eyeSpacing": 1.8, "squint": 0.15, "skin": "#f9dbc7"},
+  "hair": {"style": "buns", "color": "#271c31", "seed": 5491, "volume": 0.95, "sweep": 1, "fringe": 0.7},
+  "outfit": {"style": "heart", "main": "#932080", "trim": "#282039", "accent": "#ff66b4", "denim": "#251d31", "shoes": "#e73586"}
+}

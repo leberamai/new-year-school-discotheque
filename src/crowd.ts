@@ -1,4 +1,4 @@
-import { Mesh, MeshPhongMaterial, MeshBasicMaterial, PlaneGeometry, SkinnedMesh, Sphere, Vector3, type Object3D } from 'three'
+import { Group, Mesh, MeshPhongMaterial, MeshBasicMaterial, PlaneGeometry, SkinnedMesh, Sphere, Vector3, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { students, type Student } from './students'
@@ -47,9 +47,10 @@ function prepare(root: Object3D) {
   root.position.y = 0.002 - sole * scale
 }
 
-export function addStudents(scene: Object3D, onLoaded: () => void) {
+export async function addStudents(scene: Object3D, onLoaded: () => void) {
+  const group = new Group()
+  scene.add(group)
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  let advance: ReturnType<typeof studentLife> | undefined
   const animations: Array<(seconds: number, rhythm: DanceRhythm) => void> = []
   const shadow = new Mesh(new PlaneGeometry(1.25, 0.85).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ map: glow(), color: 0x080411, transparent: true, opacity: 0.78, depthWrite: false }))
@@ -72,19 +73,30 @@ export function addStudents(scene: Object3D, onLoaded: () => void) {
     }
     update(0, { beats: 0, energy: 0, accent: 0, pace: 0 })
     animations.push(update)
-    scene.add(contact, root)
+    group.add(contact, root)
     onLoaded()
     return student
   }
 
-  const ready = Promise.all(students.map((student, i) => place({ ...student }, i))).then(present => {
-    advance = studentLife(present)
-    return present
-  })
+  const all = await Promise.all(students.map((student, i) => place({ ...student }, i)))
+  const advance = studentLife(all)
+  // Walking and chair selection share this list, including while it is empty.
+  const present = all.slice()
+  function setEnabled(enabled: boolean) {
+    if (enabled === !!group.parent) return
+    if (enabled) {
+      present.push(...all)
+      scene.add(group)
+    } else {
+      present.length = 0
+      group.removeFromParent()
+    }
+  }
 
   function updateStudents(seconds: number, rhythm: DanceRhythm, dt: number, player: { x: number, z: number }, seat?: Seat) {
-    advance?.(dt, player, seat)
+    if (!group.parent) return
+    advance(dt, player, seat)
     for (const animate of animations) animate(seconds, rhythm)
   }
-  return { ready, updateStudents }
+  return { present, setEnabled, updateStudents }
 }

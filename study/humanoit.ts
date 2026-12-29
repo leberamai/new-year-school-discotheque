@@ -41,7 +41,7 @@ function prepareAppearance(root: Object3D) {
   })
 }
 
-// Student 01 is in metres, facing +Z, with straight knees and arms in an A-pose.
+// student_01_woman is in metres, facing +Z, with straight knees and arms in an A-pose.
 export function studentMotion(root: Object3D) {
   // Boots extend 33 mm below the barefoot origin. Parquet is at +2 mm.
   root.position.y = 0.035
@@ -66,7 +66,8 @@ export function studentMotion(root: Object3D) {
   // Both knees bend symmetrically, so one ankle gives the pelvis correction.
   const foot = bone('LeftFoot')
   const point = new Vector3()
-  const anklePosition = () => root.worldToLocal(foot.getWorldPosition(point))
+  // Measure the correction in the hips' parent space, including scaled students.
+  const anklePosition = () => hips.parent!.worldToLocal(foot.getWorldPosition(point))
   const planted = anklePosition().clone()
   return (seconds: number, sitting: boolean) => {
     const phase = seconds * Math.PI * 2

@@ -1,0 +1,9 @@
+{
+  "scale": 1.012,
+  "width": 1.04,
+  "face": {"chinLift": 2, "cheeks": -1, "jaw": 3.5, "nose": 6, "smile": 3, "brows": -3.2, "eyeSpacing": -1.4, "squint": 0.35, "skin": "#ebc2ab", "greenEyes": true},
+  "hair": {"style": "shag", "color": "#714029", "seed": 3376, "volume": 1, "sweep": 1, "fringe": 1},
+  "knit": {"style": "field", "body": "#667444", "rib": "#2a3326", "sleeves": "#f3ddaf", "trim": "#ff7326"},
+  "denim": "#312d29",
+  "canvas": "#b77232"
+}

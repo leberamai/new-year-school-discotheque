@@ -148,7 +148,7 @@ async function start() {
 
 start().catch(error => {
   document.querySelector('p')!.textContent = local
-    ? 'Не удалось открыть пробу. Проверьте private/characters/humanoit/student-01.glb и поддержку WebGL 2.'
+    ? 'Не удалось открыть пробу. Проверьте private/characters/humanoit/student_01_woman.glb и поддержку WebGL 2.'
     : 'Не удалось открыть пробу. Проверьте загрузку моделей и поддержку WebGL 2.'
   console.error(error)
 })

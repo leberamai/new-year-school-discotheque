@@ -31,12 +31,11 @@ async function start() {
   progress.max = students.length + 4
   progress.value = 0
   function loaded() { progress.value++ }
-  const { ready, updateStudents } = addStudents(scene, loaded)
-  const [present, updateMusic] = await Promise.all([
-    ready, setupMusic(audio, camera.position).then(update => { loaded(); return update }),
+  const [crowd, updateMusic] = await Promise.all([
+    addStudents(scene, loaded), setupMusic(audio, camera.position).then(update => { loaded(); return update }),
     operatorReady.then(loaded), menu.playlistReady.then(loaded),
   ])
-  const walk = setupWalk(canvas, camera, menu.openMenu, present)
+  const walk = setupWalk(canvas, camera, menu.openMenu, crowd.present)
   scene.add(walk.cameraRig)
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -70,11 +69,11 @@ async function start() {
   } while (fence && context.clientWaitSync(fence, 0, 0) === context.TIMEOUT_EXPIRED)
   if (fence) context.deleteSync(fence)
   loaded()
-  menu.ready()
+  menu.ready(crowd.setEnabled)
 
   // Keep dancers at display cadence even when the Player stands still.
   let lastFrame = performance.now()
-  let music = updateMusic(0)
+  let music = updateMusic(0, crowd.present.length > 0)
   let playing = false
   audio.addEventListener('playing', () => { playing = true })
   audio.addEventListener('loadstart', () => { playing = false })
@@ -82,14 +81,14 @@ async function start() {
   function animate(time: number) {
     if (walk.update(time, music) || playing || time - lastFrame >= 50) {
       const deltaSeconds = Math.min(0.1, (time - lastFrame) / 1000)
-      music = updateMusic(deltaSeconds)
+      music = updateMusic(deltaSeconds, crowd.present.length > 0)
       menu.updateMeters(music.channels)
       updateLights(deltaSeconds, music.level)
       lastFrame = time
       updateSnow(time / 1000)
       updateTree(time / 1000, music.beat)
       updateOperator(time / 1000, music.beat)
-      updateStudents(time / 1000, music.dance, playing ? deltaSeconds : 0, camera.position, walk.seat)
+      crowd.updateStudents(time / 1000, music.dance, playing ? deltaSeconds : 0, camera.position, walk.seat)
       walk.refreshChair()
       renderer.render(scene, camera)
     }

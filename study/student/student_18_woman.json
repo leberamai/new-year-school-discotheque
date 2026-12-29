@@ -1,0 +1,7 @@
+{
+  "scale": 1.048,
+  "width": 0.962,
+  "face": {"chinLift": -4, "cheeks": -2.4, "jaw": 3.7, "nose": 4, "smile": 0.6, "brows": -2, "eyeSpacing": -1.5, "squint": 0.33, "greenEyes": true},
+  "hair": {"style": "pixie", "color": "#f7dfae", "seed": 6520, "volume": 1.05, "sweep": -1, "fringe": 0.8},
+  "outfit": {"style": "denim", "main": "#427999", "trim": "#141e2f", "accent": "#f6edce", "denim": "#503650", "shoes": "#181c21"}
+}

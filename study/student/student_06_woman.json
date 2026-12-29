@@ -1,0 +1,6 @@
+{
+  "scale": 0.968,
+  "face": { "chinLift": 6, "cheeks": 4, "jaw": 1.4, "nose": -3.5, "smile": 5.8, "brows": 1, "eyeSpacing": 1, "squint": 0.18, "freckles": true, "greenEyes": true },
+  "hair": { "style": "bob", "color": "#c55e32", "seed": 462, "sweep": -1, "fringe": 0.92, "volume": 1.06 },
+  "outfit": { "style": "stars", "main": "#0c595a", "trim": "#e6b45c", "accent": "#f9edd8", "boots": "#47282a" }
+}

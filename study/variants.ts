@@ -2,7 +2,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { studentMotion } from './humanoit'
 
-const base = '../private/characters/humanoit/student-01'
+const base = '../private/characters/humanoit/student_01_woman'
 const labels = { original: 'Оригинал', detail: 'Детальный', balanced: 'Баланс', compact: 'Компактный' }
 type Variant = keyof typeof labels
 

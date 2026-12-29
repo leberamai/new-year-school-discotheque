@@ -1,0 +1,7 @@
+{
+  "scale": 0.973,
+  "width": 1.048,
+  "face": {"chinLift": 7, "cheeks": 5, "jaw": -3.2, "nose": -1.5, "smile": 4.5, "brows": 2.1, "eyeSpacing": -0.6, "squint": 0.07, "greenEyes": true, "freckles": true},
+  "hair": {"style": "waves", "color": "#8c2e20", "seed": 6863, "volume": 1.03, "sweep": 1, "fringe": 0.58},
+  "outfit": {"style": "dots", "main": "#13968b", "trim": "#ce2740", "accent": "#fff3cc", "skirt": "#14998e", "boots": "#89242c", "tights": "#253050"}
+}

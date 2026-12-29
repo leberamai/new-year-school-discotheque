@@ -1,0 +1,8 @@
+{
+  "face": { "chinLift": 9, "cheeks": 4, "nose": -5, "smile": 4.8, "brows": 2.3, "eyeSpacing": -1.1 },
+  "hair": { "color": "#75432b", "seed": 231, "sweep": 1, "fringe": 0.69, "volume": 1 },
+  "frames": "#302632",
+  "knit": { "body": "#194c52", "rib": "#13353c", "band": "#a8372b", "yarn": "#fff1ce", "trim": "#eaa545" },
+  "denim": "#283952",
+  "canvas": "#90332b"
+}

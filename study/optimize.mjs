@@ -3,14 +3,22 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { MeshoptEncoder as encoder, MeshoptDecoder as decoder, MeshoptSimplifier as simplifier } from 'meshoptimizer'
 import { chromium } from 'playwright'
+import { studentNumber } from './student/id.mjs'
 
 const dj = process.argv.includes('--dj')
-const base = 'private/characters/humanoit/' + (dj ? 'dj-elder' : 'student-01')
+const id = process.argv.find(arg => arg.startsWith('--student='))?.slice('--student='.length)
+if (dj && id !== undefined) throw Error('Choose either --dj or --student')
+if (id !== undefined && id !== 'base') studentNumber(id)
+const stem = dj ? 'DJ' : id === 'base' ? 'man-student-base' : id ?? 'student_01_woman'
+const base = 'private/characters/humanoit/' + stem
 const input = readFileSync(base + '.glb')
 const jsonEnd = 20 + input.readUInt32LE(12)
 const source = JSON.parse(input.toString('utf8', 20, jsonEnd))
+const generated = id === 'base' || source.nodes.some(node => node.name === 'Hair base')
 const profiles = dj ? {
   balanced: { ratio: 0.38, body: 1,   size: 1024, eyes: 384, quality: 0.90, precision: 18 },
+} : generated ? {
+  balanced: { ratio: 0.28, body: 0.72, hair: 0.55, size: 768, eyes: 320, quality: 0.88, precision: 17 },
 } : {
   detail:   { ratio: 1,    body: 1,    tights: 1,    hair: 1,    size: 1024, quality: 0.94, precision: 19 },
   balanced: { ratio: 0.21, body: 0.42, tights: 0.55, hair: 0.63, size: 640,  quality: 0.82, precision: 16 },
@@ -172,7 +180,8 @@ function packMesh(out, primitives, name, profile) {
     assert.deepEqual(p.attributes, attrs)
     const indices = Uint32Array.from(read(p.indices))
     // Keep the ribbing and the original contact line with the skin in close-ups.
-    if (profile.ratio === 1 || (dj && ['neck', 'cuffs'].includes(source.materials[p.material].name))) {
+    if (profile.ratio === 1 || (generated && ['Frames', 'Lenses'].includes(name)) ||
+        ((dj || generated) && ['neck', 'cuffs'].includes(source.materials[p.material].name))) {
       return indices
     }
     // Preserve UV seams on the face, hair silhouettes and the fit over bent knees.
@@ -180,11 +189,13 @@ function packMesh(out, primitives, name, profile) {
       'Slouch knit': profile.ratio, 'Trousers and oxfords': profile.ratio, 'Fitted body': profile.body,
     }[name] ?? 1) : {
       'Fitted body': profile.body, 'Sheer tights': profile.tights, 'Baked hair cards': profile.hair,
+      'Swept hair': profile.hair,
     }[name] ?? profile.ratio
     const target = Math.max(24, Math.round(indices.length / 3 * ratio) * 3)
     if (target >= indices.length) return indices
+    const lock = dj || (generated && ['Fitted body', 'Slouch knit', 'Cargo jeans', 'Track jacket', 'Star bodice', 'Blouse', 'Ink plaid skirt'].includes(name))
     const [reduced] = simplifier.simplifyWithAttributes(indices, positions, 3, normals, 3,
-      [0.02, 0.02, 0.02], null, target, dj ? 0.003 : 0.02, dj ? ['LockBorder'] : ['Prune'])
+      [0.02, 0.02, 0.02], null, target, lock ? 0.003 : 0.02, lock ? ['LockBorder'] : ['Prune'])
     return reduced.length ? reduced : indices
   })
   // Remap all material groups together to keep their shared vertex streams.
@@ -260,8 +271,8 @@ async function optimize(page, profile) {
   const images = new Map()
   for (const index of textures.keys()) {
     const { sampler, source: image, name } = source.textures[index]
-    if (!images.has(image) || !dj) {
-      const small = dj ? name === 'Iris stroma and sclera' : image === 5 || image === 6
+    if (!images.has(image) || (!dj && !generated)) {
+      const small = dj || generated ? name === 'Iris stroma and sclera' : image === 5 || image === 6
       const limit = small ? profile.eyes ?? profile.size / 3 : profile.size
       const bytes = await webp(page, source.images[image], limit, profile.quality)
       images.set(image, g.images.push({ mimeType: 'image/webp', bufferView: out.raw(bytes) }) - 1)
@@ -276,13 +287,13 @@ const browser = await chromium.launch({ channel: existsSync(chromium.executableP
 try {
   const page = await browser.newPage()
   const sizes = { original: input.length }
-  for (const [name, profile] of Object.entries(profiles)) {
+  for (const [name, profile] of Object.entries(id !== undefined ? { balanced: profiles.balanced } : profiles)) {
     const glb = await optimize(page, profile)
     writeFileSync(dj ? 'src/operator.glb' : base + '-' + name + '.glb', glb)
     sizes[name] = glb.length
     console.log(name, glb.length)
   }
-  if (!dj) writeFileSync(base + '.variants.json', JSON.stringify(sizes))
+  if (!dj && id === undefined) writeFileSync(base + '.variants.json', JSON.stringify(sizes))
 } finally {
   await browser.close()
 }

@@ -1,0 +1,9 @@
+{
+  "scale": 1.023,
+  "width": 0.942,
+  "face": {"chinLift": 1, "cheeks": -1, "jaw": 1.6, "nose": 2, "smile": 2.2, "brows": 2, "eyeSpacing": -1.4, "squint": 0.06, "blueEyes": true, "freckles": true},
+  "hair": {"style": "braids", "color": "#db9b52", "seed": 5834, "volume": 1, "sweep": -1, "fringe": 0.4},
+  "frames": "#6d2935",
+  "round": true,
+  "outfit": {"style": "frost", "main": "#659ad1", "trim": "#243458", "accent": "#fff4dd", "skirt": "#922b45", "boots": "#65412c", "tights": "#392a43"}
+}

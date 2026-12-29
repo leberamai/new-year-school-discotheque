@@ -1,0 +1,7 @@
+{
+  "scale": 1.059,
+  "width": 0.975,
+  "face": {"chinLift": 0, "cheeks": 1, "jaw": -2, "nose": 3, "smile": 3.2, "brows": -0.8, "eyeSpacing": 1.2, "squint": 0.31, "skin": "#e8b797"},
+  "hair": {"style": "long", "color": "#513129", "seed": 7206, "volume": 1, "sweep": -1, "fringe": 0.75},
+  "outfit": {"style": "alpine", "main": "#103353", "trim": "#ed5926", "accent": "#d7f1e1", "denim": "#ae9267", "shoes": "#24707c"}
+}

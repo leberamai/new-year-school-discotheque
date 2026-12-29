@@ -1,0 +1,9 @@
+{
+  "scale": 0.953,
+  "width": 1.068,
+  "face": {"chinLift": 8, "cheeks": 7, "jaw": 5, "nose": -4, "smile": 6, "brows": 3, "eyeSpacing": -1.5, "squint": 0.3, "skin": "#edc5a2"},
+  "hair": {"style": "cap", "color": "#745236", "seed": 1636, "volume": 0.76, "sweep": -1, "fringe": 0.5},
+  "knit": {"style": "hoodie", "body": "#ffae13", "rib": "#ae500f", "sleeves": "#172541", "trim": "#fff3c5"},
+  "denim": "#385c88",
+  "canvas": "#f3ecd8"
+}

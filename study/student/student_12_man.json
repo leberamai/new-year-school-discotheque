@@ -1,0 +1,11 @@
+{
+  "scale": 0.929,
+  "width": 0.99,
+  "face": {"chinLift": 6, "cheeks": 1, "jaw": -3, "nose": 1, "smile": 2, "brows": 3.8, "eyeSpacing": -0.6, "squint": 0.01, "blueEyes": true},
+  "hair": {"style": "curtains", "color": "#edc080", "seed": 2941, "volume": 1, "sweep": 1, "fringe": 0.72},
+  "frames": "#765130",
+  "round": true,
+  "knit": {"style": "argyle", "body": "#5852a0", "rib": "#342653", "sleeves": "#d4edfc", "trim": "#f8d791"},
+  "denim": "#9d795b",
+  "canvas": "#473341"
+}

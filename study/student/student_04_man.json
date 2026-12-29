@@ -1,0 +1,8 @@
+{
+  "scale": 1.047,
+  "face": { "chinLift": -2, "cheeks": 1.8, "jaw": 4.7, "nose": -2.4, "smile": 2.7, "brows": -1.7, "eyeSpacing": 1.9, "squint": 0.22, "freckles": true, "blueEyes": true },
+  "hair": { "style": "crop", "color": "#ffda91", "seed": 87, "sweep": -1, "fringe": 0.4, "volume": 0.85 },
+  "knit": { "style": "varsity", "body": "#17438c", "rib": "#112852", "sleeves": "#f6edda", "trim": "#ffb339" },
+  "denim": "#20242d",
+  "canvas": "#22479b"
+}

@@ -1,0 +1,7 @@
+{
+  "scale": 0.991,
+  "width": 1.064,
+  "face": {"chinLift": 1.6, "cheeks": 2.1, "jaw": -3.5, "nose": -0.8, "smile": 5.2, "brows": 2.3, "eyeSpacing": -0.7, "squint": 0.1, "skin": "#fff8f1", "greenEyes": true, "freckles": true},
+  "hair": {"style": "ponytail", "color": "#e6b56e", "seed": 17143, "volume": 0.91, "sweep": 1, "fringe": 0.52},
+  "outfit": {"style": "sun", "main": "#ffb31d", "trim": "#7d2921", "accent": "#fff1bb", "skirt": "#ea6419", "boots": "#522b26", "tights": "#342442"}
+}
