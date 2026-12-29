@@ -30,16 +30,6 @@ canvas { display: block; width: 100vw; height: 100vh; }
   color: #211838;
   font-weight: bold;
 }
-#dance-hint {
-  bottom: 5vh;
-  padding: 6px 13px;
-  font-size: 14px;
-  font-weight: 400;
-  background: #101731c9;
-  border-color: #b6d9ff38;
-  opacity: 0;
-}
-#dance-hint kbd { margin: 0 2px; }
 
 main:not([hidden]) {
   position: fixed;

@@ -44,8 +44,7 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     const { x, z } = camera.position
     return Math.hypot(x - hall.operatorSeat.x, z - hall.operatorSeat.z) <= 1.85
   }
-  const danceHint = document.querySelector<HTMLElement>('#dance-hint')!
-  let danceStarted = 0
+  const welcome = document.querySelector<HTMLElement>('#welcome')!
   let recheckChair = false
   let watchingChairs = false
   function updateHint() {
@@ -60,17 +59,21 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   window.addEventListener('keydown', event => {
     if (!active) return
     if (event.code === 'Escape') return pause()
-    if (event.code === 'KeyQ' && !event.repeat && !seat && !transition) {
-      dancing = !dancing
-      danceHint.hidden = !dancing
-      danceStarted = performance.now()
+    if (dancing) {
+      if (event.repeat || (event.code !== 'KeyQ' && event.code !== 'KeyW')) return
+      dancing = false
+      updateHint()
+      if (event.code === 'KeyQ') return
+      // Let the same W press start walking as the dance sway fades.
+    } else if (event.code === 'KeyQ' && !event.repeat && !seat && !transition) {
+      dancing = true
+      welcome.hidden = true
       // The feet stay planted even when the Player turns to look around.
-      if (dancing && danceBlend === 0) danceRight.set(1, 0, 0).applyAxisAngle(up, camera.rotation.y)
+      if (danceBlend === 0) danceRight.set(1, 0, 0).applyAxisAngle(up, camera.rotation.y)
       stopWalking()
       updateHint()
       return
     }
-    if (dancing) return
     const stepKey = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)
     if (seat && (event.code === 'KeyE' || stepKey)) {
       if (event.repeat) return
@@ -103,7 +106,6 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
   function pause(dj = false) {
     if (!active) return
     active = false
-    danceHint.hidden = true
     updateHint()
     stopWalking()
     if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -146,11 +148,6 @@ export function setupWalk(canvas: HTMLCanvasElement, camera: PerspectiveCamera, 
     if (!active) return false
     const seconds = MathUtils.clamp((time - lastTime) / 1000, 0, 0.1)
     lastTime = time
-    if (!danceHint.hidden) {
-      const elapsed = time - danceStarted
-      danceHint.style.opacity = String(MathUtils.smoothstep(elapsed, 0, 200) * (1 - MathUtils.smoothstep(elapsed, 2400, 3000)))
-      danceHint.hidden = elapsed >= 3000
-    }
     if (seat || transition) {
       const changed = !!transition || turned
       if (transition) {
